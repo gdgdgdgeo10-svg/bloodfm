@@ -33,13 +33,16 @@ jobs:
             "$app" &
             pid=$!
             # From the first file, move backwards to Create ZIP.
-            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus keydown Shift key --repeat 9 Tab keyup Shift key space
-            xdotool search --sync --onlyvisible --name "^Архивация$" windowfocus sleep 0.2 key Escape
+            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus
+            xdotool keydown Shift key --repeat 9 Tab keyup Shift key space
+            xdotool search --sync --onlyvisible --name "^Архивация$" windowfocus sleep 0.2
+            xdotool key Escape
             while xdotool search --onlyvisible --name "^Архивация$" >/dev/null; do sleep 0.1; done
             test -z "$(compgen -G ".bloodfm.*")"
             test ! -e sample.zip
             test "$(stat -c %s sample)" = 536870912
-            xdotool search --onlyvisible --name "^Blood FM$" windowfocus key Escape
+            xdotool search --onlyvisible --name "^Blood FM$" windowfocus
+            xdotool key Escape
             wait "$pid"
           '
           tar -czf bloodfm-linux-x86_64.tar.gz bloodfm README.md
