@@ -1,0 +1,34 @@
+name: Linux x86-64
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 15
+    env:
+      BLOOD_CPU: generic
+      LANG: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends clang libc6-dev curl ca-certificates libarchive-tools
+          mkdir /tmp/blood-sdk
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz -o /tmp/blood.tar.gz
+          echo '6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b  /tmp/blood.tar.gz' | sha256sum -c
+          tar -xzf /tmp/blood.tar.gz -C /tmp/blood-sdk
+      - name: Build and test
+        run: |
+          /tmp/blood-sdk/blood build bloodfm.main -o bloodfm
+          bash test.sh
+          tar -czf bloodfm-linux-x86_64.tar.gz bloodfm README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bloodfm-linux-x86_64
+          path: bloodfm-linux-x86_64.tar.gz
+          if-no-files-found: error
