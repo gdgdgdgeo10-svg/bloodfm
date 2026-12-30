@@ -44,4 +44,10 @@ extern service Gtk {
     fn screen() -> u64 = "gdk_screen_get_default"
     fn style(a: u64, b: u64, c: i32) = "gtk_style_context_add_provider_for_screen"
     fn release(a: u64) = "g_object_unref"
+    fn poll(dialog: u64) -> i32 = "bf_poll"
+    fn progress() -> u64 = "gtk_progress_bar_new"
+    fn pulse(bar: u64) = "gtk_progress_bar_pulse"
+    fn fraction(bar: u64, fraction: f64) = "gtk_progress_bar_set_fraction"
+    fn caption(label: u64, value: std.ffi.CStr) = "gtk_label_set_text"
+    fn sensitive(widget: u64, enabled: i32) = "gtk_widget_set_sensitive"
 }

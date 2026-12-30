@@ -2,6 +2,6 @@ Package {
     name: "bloodfm",
     ffi: Ffi {
         symbols: ["gtk_*", "gdk_*", "g_object_unref", "bf_*"],
-        linux: Link { libs: ["gtk-3", "gdk-3", "gobject-2.0"], c_sources: ["signals.c"] }
+        linux: Link { libs: ["gtk-3", "gdk-3", "gobject-2.0", "glib-2.0"], c_sources: ["signals.c"] }
     }
 }

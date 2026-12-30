@@ -25,32 +25,17 @@ priv fn child(name: str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains("/")
 }
 
-priv fn pack(win: u64, dir: str, name: str, ext: str) needs { Gtk, std.sys.Process, std.sys.Stdio } {
-    let .Some(temp) = run(win, dir, ["mktemp", "-d", "./.bloodfm.XXXXXXXX"]) else { return }
-    let file = "$temp/archive$ext"
-    if run(win, dir, ["bsdtar", "-caf", file.clone(), "--", "./$name"]) is .Some(_) {
-        let _ = run(win, dir, ["ln", "-T", "--", file.clone(), "./$name$ext"])
-    }
-    let _ = run(win, dir, ["rm", "-f", "--", file])
-    let _ = run(win, dir, ["rmdir", "--", temp])
-}
-
-priv fn unpack(win: u64, dir: str, name: str) needs { Gtk, std.sys.Process, std.sys.Stdio } {
-    let dest = "./$name.out"
-    if run(win, dir, ["mkdir", "-m", "700", "--", dest.clone()]) is .Some(_) {
-        if run(win, dir, ["bsdtar", "-xkf", "./$name", "-C", dest.clone(), "--no-same-owner", "--no-same-permissions"]) is .None {
-            report(win, "Распаковка не завершена. В $dest могут остаться файлы.")
-        }
-    }
-}
-
-priv fn run(win: u64, dir: str, args: [str]) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Stdio } {
+priv fn command(dir: str, args: [str]) -> std.sys.Command {
     let cmd = std.sys.command("/usr/bin/${args[0]}")
     std.sys.in_dir(mut cmd, dir)
     for i in 1..args.len() {
         std.sys.arg(mut cmd, args[i])
     }
-    let out = std.sys.Process.run_status(cmd) catch {
+    cmd
+}
+
+priv fn run(win: u64, dir: str, args: [str]) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Stdio } {
+    let out = std.sys.Process.run_status(command(dir, args)) catch {
         std.sys.IoError { .. } => {
             report(win, "Не удалось запустить ${args[0]}. Проверьте путь и права.")
             return .None
@@ -124,9 +109,9 @@ priv fn terminal() needs { std.sys.Fs, Gtk, std.sys.Process, std.sys.Stdio } fai
                         let _ = run(0, dir, ["gio", "trash", "--", "./$name"])
                     }
                 },
-                "zip" => pack(0, dir, name, ".zip"),
-                "tar" => pack(0, dir, name, ".tar.gz"),
-                "x" => unpack(0, dir, name),
+                "zip" => archive(0, dir, name, ".zip"),
+                "tar" => archive(0, dir, name, ".tar.gz"),
+                "x" => archive(0, dir, name, ""),
                 "lszip" => {
                     if run(0, dir, ["bsdtar", "-tf", "./$name"]) is .Some(list) {
                         std.sys.Stdio.write_out("$list\n")?

@@ -27,9 +27,19 @@ jobs:
           /tmp/blood-sdk/blood build bloodfm.main -o bloodfm
           bash test.sh
           timeout 20 xvfb-run -a bash -ec '
-            ./bloodfm &
+            app=$PWD/bloodfm
+            cd "$(mktemp -d)"
+            truncate -s 512M sample
+            "$app" &
             pid=$!
-            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus key Escape
+            # From the first file, move backwards to Create ZIP.
+            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus keydown Shift key --repeat 9 Tab keyup Shift key space
+            xdotool search --sync --onlyvisible --name "^Архивация$" windowfocus sleep 0.2 key Escape
+            while xdotool search --onlyvisible --name "^Архивация$" >/dev/null; do sleep 0.1; done
+            test -z "$(compgen -G ".bloodfm.*")"
+            test ! -e sample.zip
+            test "$(stat -c %s sample)" = 536870912
+            xdotool search --onlyvisible --name "^Blood FM$" windowfocus key Escape
             wait "$pid"
           '
           tar -czf bloodfm-linux-x86_64.tar.gz bloodfm README.md

@@ -38,4 +38,6 @@ bsdtar -xOf данные.zip данные/текст | cmp - 'Мои файлы/
 printf 'broken' > broken.zip
 printf 'x broken.zip\nq\n' | "$app" --cli > log 2> err
 grep -q 'Распаковка не завершена' err
+test ! -e broken.zip.out
+test -z "$(find . -maxdepth 1 -name '.bloodfm.*' -print -quit)"
 echo OK

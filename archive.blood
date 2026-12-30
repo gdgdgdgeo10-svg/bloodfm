@@ -1,0 +1,144 @@
+namespace bloodfm
+
+priv struct Progress { dialog: u64, bar: u64, label: u64, cancel: u64 }
+priv enum Outcome { Done, Cancelled, Failed }
+
+priv fn progress(win: u64, name: str, extract: bool) -> Progress needs { Gtk } {
+    let dlg = Gtk.dialog()
+    Gtk.parent(dlg, win)
+    Gtk.title(dlg, if extract { c"Распаковка" } else { c"Архивация" })
+    Gtk.resize(dlg, 460, -1)
+    let body = Gtk.body(dlg)
+    Gtk.name(body, c"prompt")
+    let panel = Gtk.box(1, 14)
+    put(body, panel)
+    let title = text(name)
+    Gtk.shorten(title, 2)
+    put(panel, title)
+    let bar = Gtk.progress()
+    put(panel, bar)
+    let label = text("Подготовка…")
+    put(panel, label)
+    let cancel = Gtk.choice(dlg, c"Отменить", -6)
+    Gtk.show(dlg)
+    Progress { dialog: dlg, bar, label, cancel }
+}
+
+priv fn caption(p: Progress, title: str) needs { Gtk } {
+    provide { std.mem.Arena } {
+        Gtk.caption(p.label, std.ffi.CStr.from_str(title) ?? c"")
+    }
+}
+
+// Linux rchar counts logical reads, including cached data and archive headers.
+priv fn update_progress(p: Progress, pid: u32, total: u64) needs { Gtk, std.sys.Fs } {
+    if total > 0 {
+        let io = std.sys.Fs.read_text("/proc/$pid/io") ?? ""
+        for line in io.lines() {
+            if line.starts_with("rchar:") {
+                let bytes = std.num.parse_u64(line[6..line.len()].trim()) ?? 0
+                let ratio = bytes.to_f64() / total.to_f64()
+                let part = if ratio > 0.99 { 0.99 } else { ratio }
+                Gtk.fraction(p.bar, part)
+                caption(p, "≈ ${(part * 100.0).to_u64()} %    ·    ${size(bytes)} прочитано")
+                return
+            }
+        }
+    }
+    Gtk.pulse(p.bar)
+}
+
+priv fn watch(p: Progress, cmd: std.sys.Command, total: u64, log: str, measure: bool) -> Outcome needs { Gtk, std.sys.Fs, std.sys.Process } {
+    let cleanup = log.is_empty()
+    let output = if measure { std.sys.Stream.File { path: log.clone() } } else { std.sys.Stream.Null }
+    let errors = if cleanup || measure { std.sys.Stream.Null } else { std.sys.Stream.File { path: log.clone() } }
+    let job = std.sys.spawn_io(cmd, stdin: .Null, stdout: output, stderr: errors, own_group: true, reset_sigpipe: true) catch {
+        std.sys.IoError { .. } => { return .Failed },
+    }
+    while true {
+        let status = job.try_wait() catch {
+            std.sys.IoError { .. } => {
+                std.sys.IoChild.abort(move job)
+                return .Failed
+            },
+        }
+        if status is .Some(exit) {
+            let _ = try std.sys.IoChild.close_exit(move job)
+            if exit is .Code(0) { return .Done }
+            return .Failed
+        }
+        update_progress(p, job.pid(), total)
+        if Gtk.poll(p.dialog) != 42 && !cleanup {
+            std.sys.IoChild.abort(move job)
+            return .Cancelled
+        }
+    }
+    std.sys.IoChild.abort(move job)
+    .Failed
+}
+
+priv fn execute(p: Progress, dir: str, name: str, extract: bool, log: str, cmd: std.sys.Command) -> Outcome needs { Gtk, std.sys.Fs, std.sys.Process } {
+    let source = "$dir/$name"
+    let total: u64 = 0
+    if (try std.sys.Fs.stat(source)) is .Ok(meta) {
+        if meta.kind is .Dir && !extract {
+            caption(p, "Подсчёт размера…")
+            let du = command(dir, ["du", "-sb", "--", "./$name"])
+            match watch(p, du, 0, log, true) {
+                .Cancelled => { return .Cancelled },
+                .Done => {
+                    let result = std.sys.Fs.read_text(log) ?? ""
+                    if !result.is_empty() { total = std.num.parse_u64(result.split("\t")[0]) ?? 0 }
+                },
+                .Failed => {},
+            }
+        } else if meta.kind is .File { total = meta.len }
+    }
+    caption(p, if extract { "Распаковка…" } else { "Архивация…" })
+    watch(p, cmd, total, log, false)
+}
+
+priv fn archive(win: u64, dir: str, name: str, ext: str) needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let extract = ext.is_empty()
+    let target = if extract { "./$name.out" } else { "./$name$ext" }
+    if (try std.sys.Fs.lstat("$dir/$target")) is .Ok(_) {
+        report(win, "Путь уже занят: $target")
+        return
+    }
+    let .Some(temp) = run(win, dir, ["mktemp", "-d", "./.bloodfm.XXXXXXXX"]) else { return }
+    let staged = "$temp/result$ext"
+    if extract && run(win, dir, ["mkdir", "-m", "700", "--", staged.clone()]) is .None {
+        let _ = run(win, dir, ["rmdir", "--", temp])
+        return
+    }
+    let cmd = if extract {
+        command(dir, ["bsdtar", "-xkf", "./$name", "-C", staged.clone(), "--no-same-owner", "--no-same-permissions"])
+    } else {
+        command(dir, ["bsdtar", "-caf", staged.clone(), "--", "./$name"])
+    }
+    let remove = ["rm", "-rf", "--", temp.clone()]
+    let publish = ["mv", "-T", "--no-copy", "--update=none-fail", "--", staged, target]
+    let error = if extract { "Распаковка не завершена" } else { "Архивация не завершена" }
+    if win == 0 {
+        if (try std.sys.Process.run_status(cmd)) is .Ok(out) {
+            if out.status is .Code(0) { let _ = run(win, dir, publish) }
+            else { report(win, "$error\n${out.stderr}") }
+        } else { report(win, error) }
+        let _ = run(win, dir, remove)
+        return
+    }
+    let p = progress(win, name, extract)
+    let log = "$dir/$temp/status"
+    let outcome = execute(p, dir, name, extract, log, cmd)
+    let detail = if outcome is .Failed { std.sys.Fs.read_text(log) ?? "" } else { "" }
+    Gtk.sensitive(p.cancel, 0)
+    if outcome is .Done {
+        Gtk.fraction(p.bar, 1.0)
+        let _ = run(win, dir, publish)
+    }
+    caption(p, "Удаление временных файлов…")
+    let cleaned = watch(p, command(dir, remove), 0, "", false)
+    Gtk.destroy(p.dialog)
+    if cleaned is .Failed { report(win, "Не удалось удалить временную папку $dir/$temp") }
+    if outcome is .Failed { report(win, "$error\n$detail") }
+}

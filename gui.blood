@@ -267,15 +267,15 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
                     if id == 9 && !child(dest) { report(win, "Введите имя без /") }
                     else { transfer(win, dir, if id == 7 { "cp" } else { "mv" }, name, dest) }
                 },
-                10 => pack(win, dir, name, ".zip"),
-                11 => pack(win, dir, name, ".tar.gz"),
+                10 => archive(win, dir, name, ".zip"),
+                11 => archive(win, dir, name, ".tar.gz"),
                 12 => {
                     if run(win, dir, ["bsdtar", "-tf", "./$name"]) is .Some(contents) {
                         let _ = prompt(win, name, contents, "", c"Закрыть", false)
                     }
                     continue
                 },
-                13 => unpack(win, dir, name),
+                13 => archive(win, dir, name, ""),
                 14 => {
                     if prompt(win, "Корзина", "Переместить «$name» в корзину?", "confirm", c"В корзину", false) is .Some(_) {
                         let _ = run(win, dir, ["gio", "trash", "--", "./$name"])
