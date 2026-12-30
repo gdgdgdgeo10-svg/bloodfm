@@ -7,7 +7,7 @@ cd "$dir"
 mkdir 'Мои файлы'
 printf 'проверка\n' > 'Мои файлы/текст'
 printf 'важно' > занято
-"$app" > log <<'INPUT'
+"$app" --cli > log <<'INPUT'
 mkdir ещё
 cp Мои файлы
 ещё/копия
@@ -28,7 +28,7 @@ cmp данные/текст 'Мои файлы/текст'
 cmp данные.zip.out/данные/текст 'Мои файлы/текст'
 cmp 'Мои файлы.tar.gz.out/Мои файлы/текст' 'Мои файлы/текст'
 printf 'изменено' > данные/текст
-"$app" >> log <<'INPUT'
+"$app" --cli >> log <<'INPUT'
 zip данные
 x данные.zip
 q
@@ -36,6 +36,6 @@ INPUT
 cmp данные.zip.out/данные/текст 'Мои файлы/текст'
 bsdtar -xOf данные.zip данные/текст | cmp - 'Мои файлы/текст'
 printf 'broken' > broken.zip
-printf 'x broken.zip\nq\n' | "$app" > log 2> err
+printf 'x broken.zip\nq\n' | "$app" --cli > log 2> err
 grep -q 'Распаковка не завершена' err
 echo OK

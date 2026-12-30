@@ -25,34 +25,66 @@ priv fn child(name: str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains("/")
 }
 
-priv fn pack(dir: str, name: str, ext: str) needs { std.sys.Process, std.sys.Stdio } {
-    let .Some(temp) = run(dir, ["mktemp", "-d", "./.bloodfm.XXXXXXXX"]) else { return }
+priv fn pack(win: u64, dir: str, name: str, ext: str) needs { Gtk, std.sys.Process, std.sys.Stdio } {
+    let .Some(temp) = run(win, dir, ["mktemp", "-d", "./.bloodfm.XXXXXXXX"]) else { return }
     let file = "$temp/archive$ext"
-    if run(dir, ["bsdtar", "-caf", file.clone(), "--", "./$name"]) is .Some(_) {
-        let _ = run(dir, ["ln", "-T", "--", file.clone(), "./$name$ext"])
+    if run(win, dir, ["bsdtar", "-caf", file.clone(), "--", "./$name"]) is .Some(_) {
+        let _ = run(win, dir, ["ln", "-T", "--", file.clone(), "./$name$ext"])
     }
-    let _ = run(dir, ["rm", "-f", "--", file])
-    let _ = run(dir, ["rmdir", "--", temp])
+    let _ = run(win, dir, ["rm", "-f", "--", file])
+    let _ = run(win, dir, ["rmdir", "--", temp])
 }
 
-priv fn unpack(dir: str, name: str) needs { std.sys.Process, std.sys.Stdio } {
+priv fn unpack(win: u64, dir: str, name: str) needs { Gtk, std.sys.Process, std.sys.Stdio } {
     let dest = "./$name.out"
-    if run(dir, ["mkdir", "-m", "700", "--", dest.clone()]) is .Some(_) {
-        if run(dir, ["bsdtar", "-xkf", "./$name", "-C", dest.clone(), "--no-same-owner", "--no-same-permissions"]) is .None {
-            std.sys.Stdio.eprintln("Распаковка не завершена. В $dest могут остаться файлы.")
+    if run(win, dir, ["mkdir", "-m", "700", "--", dest.clone()]) is .Some(_) {
+        if run(win, dir, ["bsdtar", "-xkf", "./$name", "-C", dest.clone(), "--no-same-owner", "--no-same-permissions"]) is .None {
+            report(win, "Распаковка не завершена. В $dest могут остаться файлы.")
         }
     }
 }
 
-pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
-    let .Some(start) = run(".", ["pwd", "-P"]) else { return }
+priv fn run(win: u64, dir: str, args: [str]) -> Option<str> needs { Gtk, std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command("/usr/bin/${args[0]}")
+    std.sys.in_dir(mut cmd, dir)
+    for i in 1..args.len() {
+        std.sys.arg(mut cmd, args[i])
+    }
+    let out = std.sys.Process.run_status(cmd) catch {
+        std.sys.IoError { .. } => {
+            report(win, "Не удалось запустить ${args[0]}. Проверьте путь и права.")
+            return .None
+        },
+    }
+    if !(out.status is .Code(0)) {
+        report(win, "Ошибка ${args[0]}  ${out.stderr}")
+        return .None
+    }
+    let s = out.stdout
+    if s.ends_with("\n") { return .Some(s[0..s.len() - 1].clone()) }
+    .Some(s)
+}
+
+priv fn transfer(win: u64, dir: str, op: str, name: str, dest: str) needs { std.sys.Fs, Gtk, std.sys.Process, std.sys.Stdio } {
+    let target = if std.path.is_abs(dest) { dest.clone() } else { "$dir/$dest" }
+    if std.sys.Fs.exists(target) ?? false {
+        report(win, "Путь уже занят. Выберите другое имя.")
+    } else if op == "cp" {
+        let _ = run(win, dir, ["cp", "-aT", "--update=none-fail", "--", name.clone(), dest.clone()])
+    } else {
+        let _ = run(win, dir, ["mv", "-T", "--update=none-fail", "--", name.clone(), dest.clone()])
+    }
+}
+
+priv fn terminal() needs { std.sys.Fs, Gtk, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let .Some(start) = run(0, ".", ["pwd", "-P"]) else { return }
     let dir = start
     let refresh = true
     std.sys.Stdio.write_out("\n  BLOOD FM   /   Файлы и архивы\n")?
     while true {
         if refresh {
             std.sys.Stdio.write_out("\n  $dir\n\n")?
-            if run(dir, ["ls", "-AhbCF", "--group-directories-first", "-w", "76"]) is .Some(files) {
+            if run(0, dir, ["ls", "-AhbCF", "--group-directories-first", "-w", "76"]) is .Some(files) {
                 std.sys.Stdio.write_out("$files\n")?
             }
             std.sys.Stdio.write_out("\n  cd путь  ·  ..  ·  mkdir  ·  cp  ·  mv  ·  trash  ·  open\n  zip  ·  tar  ·  lszip  ·  x   │   ? помощь  ·  q выход\n")?
@@ -67,8 +99,8 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.s
             refresh = false
         } else if op == "cd" || op == ".." {
             let path = if op == ".." { ".." } else { name.clone() }
-            if run(dir, ["realpath", "-e", "--", path]) is .Some(next) {
-                if run(next, ["pwd"]) is .Some(_) { dir = next }
+            if run(0, dir, ["realpath", "-e", "--", path]) is .Some(next) {
+                if run(0, next, ["pwd"]) is .Some(_) { dir = next }
             }
         } else if op == "ls" {
             continue
@@ -79,33 +111,24 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.s
             std.sys.Stdio.write_out("  Новый путь с именем › ")?
             let dest = read_line()?
             if dest.is_empty() { continue }
-            let target = if std.path.is_abs(dest) { dest.clone() } else { "$dir/$dest" }
-            if std.sys.Fs.exists(target) ?? false {
-                std.sys.Stdio.eprintln("Путь уже занят. Выберите другое имя.")
-            } else {
-                if op == "cp" {
-                    let _ = run(dir, ["cp", "-aT", "--update=none-fail", "--", name, dest])
-                } else {
-                    let _ = run(dir, ["mv", "-T", "--update=none-fail", "--", name, dest])
-                }
-            }
+            transfer(0, dir, op, name, dest)
         } else if !child(name) {
             std.sys.Stdio.eprintln("Укажите одно имя из текущей папки.")
         } else {
             match op {
-                "mkdir" => { let _ = run(dir, ["mkdir", "--", name]) },
-                "open" => { let _ = run(dir, ["xdg-open", "./$name"]) },
+                "mkdir" => { let _ = run(0, dir, ["mkdir", "--", name]) },
+                "open" => { let _ = run(0, dir, ["xdg-open", "./$name"]) },
                 "trash" => {
                     std.sys.Stdio.write_out("  В корзину «$name»? Введите да › ")?
                     if read_line()? == "да" {
-                        let _ = run(dir, ["gio", "trash", "--", "./$name"])
+                        let _ = run(0, dir, ["gio", "trash", "--", "./$name"])
                     }
                 },
-                "zip" => pack(dir, name, ".zip"),
-                "tar" => pack(dir, name, ".tar.gz"),
-                "x" => unpack(dir, name),
+                "zip" => pack(0, dir, name, ".zip"),
+                "tar" => pack(0, dir, name, ".tar.gz"),
+                "x" => unpack(0, dir, name),
                 "lszip" => {
-                    if run(dir, ["bsdtar", "-tf", "./$name"]) is .Some(list) {
+                    if run(0, dir, ["bsdtar", "-tf", "./$name"]) is .Some(list) {
                         std.sys.Stdio.write_out("$list\n")?
                     }
                     refresh = false
@@ -116,23 +139,3 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.s
     }
 }
 
-priv fn run(dir: str, args: [str]) -> Option<str> needs { std.sys.Process, std.sys.Stdio } {
-    let cmd = std.sys.command("/usr/bin/${args[0]}")
-    std.sys.in_dir(mut cmd, dir)
-    for i in 1..args.len() {
-        std.sys.arg(mut cmd, args[i])
-    }
-    let out = std.sys.Process.run_status(cmd) catch {
-        std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("Не удалось запустить ${args[0]}. Проверьте путь и права.")
-            return .None
-        },
-    }
-    if !(out.status is .Code(0)) {
-        std.sys.Stdio.eprintln("Ошибка ${args[0]}  ${out.stderr}")
-        return .None
-    }
-    let s = out.stdout
-    if s.ends_with("\n") { return .Some(s[0..s.len() - 1].clone()) }
-    .Some(s)
-}
