@@ -79,64 +79,81 @@ priv fn report(win: u64, msg: str) needs { Gtk, std.sys.Stdio } {
     else { let _ = prompt(win, "Не удалось выполнить операцию", msg, "", c"Закрыть", false) }
 }
 
-priv fn theme() needs { Gtk } {
-    let css = r#"
-    #files, #files list { background: #fafbfd; color: #20293d; }
-    #files label { font-size: 14px; }
-    #sidebar { background: #192338; padding: 18px 12px; }
-    #files #brand { color: #ffffff; font-size: 21px; font-weight: bold; margin: 4px 14px 18px; }
-    #files #section { margin: 18px 14px 6px; color: #95a9c8; font-size: 11px; font-weight: bold; }
-    #files button { background-image: none; background-color: #edf1f7; border: 0; border-radius: 8px; padding: 8px 12px; color: #273550; box-shadow: none; text-shadow: none; }
-    #files button:hover { background-color: #dae5fa; }
-    #files #sidebar button { color: #edf4ff; background: transparent; padding: 8px 14px; }
-    #files #sidebar button:hover, #files #sidebar button:focus { background: #31405b; }
-    #files #sidebar #trash { color: #ffabae; }
-    #toolbar { padding: 16px; }
-    #files entry { background: white; color: #20293d; border: 1px solid #d6deed; border-radius: 8px; padding: 5px 12px; caret-color: #20293d; }
-    #files #primary { background: #315ed0; color: white; }
-    #files #primary:hover { background: #244bab; }
-    #files row { padding: 10px 20px; border-bottom: 1px solid #edf0f5; color: #20293d; }
-    #files row:hover { background: #f0f4fb; }
-    #files row:selected { background: #dce8ff; color: #183980; }
-    #files #muted { color: #586986; font-size: 13px; }
-    #files #status { background: #edf1f7; padding: 10px 20px; color: #4a5973; }
-    #prompt { padding: 18px; }
-    "#
-    let provider = Gtk.css()
-    provide { std.mem.Arena } {
-        let _ = Gtk.load(provider, std.ffi.CStr.from_str(css) ?? c"", css.len(), 0)
+priv fn theme(provider: u64, tone: u64) needs { Gtk } {
+    let colors = ["#ffb68c", "#94dfb6", "#c5a5fb", "#91c7fa", "#f7a9c5", "#f1d885"]
+    let defs = "@define-color bfaccent ${colors[tone]};\n"
+    for i in 0..colors.len() {
+        defs.push("#files #palette #tone$i { background: ${colors[i]}; }\n")
     }
-    Gtk.style(Gtk.screen(), provider, 600)
-    Gtk.release(provider)
+    defs.push("#files #sidebar #palette #tone$tone { box-shadow: inset 0 0 0 3px #272429, 0 0 0 1px @bfaccent; }\n")
+    let css = r#"
+    #files, #prompt, #files viewport, #prompt viewport { background: #232325; color: #ededf0; }
+    #files label, #prompt label { font-size: 13px; }
+    #files list { background: #232325; padding: 3px 9px; }
+    #files #sidebar { min-width: 193px; padding: 10px; background: linear-gradient(160deg, mix(#222225, @bfaccent, 0.10), mix(#222225, @bfaccent, 0.04) 50%, #28262b); border-right: 1px solid #393538; }
+    #files #brand { font-size: 16px; font-weight: bold; color: #fff3e8; }
+    #files #brandbar { margin: 4px 8px 18px; }
+    #files #section { margin: 19px 10px 6px; color: #bab3b1; font-weight: bold; font-size: 12px; }
+    #files button, #prompt button { background: transparent; border: 0; border-radius: 6px; padding: 6px 8px; color: #e2dfe0; box-shadow: none; text-shadow: none; min-height: 18px; min-width: 16px; }
+    #files button:hover, #files button:focus, #prompt button:hover { background: mix(#222225, @bfaccent, 0.14); color: white; }
+    #files button:disabled { color: #787475; }
+    #files button:focus, #prompt button:focus { box-shadow: inset 0 0 0 1px @bfaccent; }
+    #files #sidebar button { padding: 7px 10px; }
+    #files #sidebar #tile { padding: 7px 0; }
+    #files #tile label { font-size: 11px; }
+    #files #tile:disabled image { opacity: 0.45; }
+    #files #gold { color: @bfaccent; }
+    #files #mint { color: #73cfad; }
+    #files #rose { color: #f2939e; }
+    #files #lilac { color: #d49ee9; }
+    #files #sky { color: #81bff1; }
+    #files #aqua { color: #65cfcb; }
+    #files #amber { color: @bfaccent; }
+    #files #top { background: linear-gradient(100deg, mix(#222225, @bfaccent, 0.09), #272529); padding: 10px 14px; }
+    #files #tools { padding: 8px 12px; border-bottom: 1px solid #343438; }
+    #files entry, #prompt entry { min-height: 29px; background: #302f32; color: #f3f1ef; border: 1px solid #3b393c; border-radius: 7px; padding: 1px 10px; caret-color: @bfaccent; box-shadow: none; }
+    #files entry:focus, #prompt entry:focus { border-color: @bfaccent; }
+    #files entry selection, #prompt entry selection { background: mix(#222225, @bfaccent, 0.40); color: #ffffff; }
+    #files #heading { padding: 8px 19px; }
+    #files #heading label, #files #status label, #files #muted { color: #b6b3b8; font-size: 12px; }
+    #files row { padding: 6px 10px; border-radius: 6px; color: #efedef; margin: 1px 0; }
+    #files row:hover { background: #302f32; }
+    #files row:selected { background: mix(#222225, @bfaccent, 0.24); color: #fff5eb; }
+    #files row:selected #muted { color: #f1d8c6; }
+    #files #details { min-width: 212px; border-left: 1px solid #39383c; padding: 16px; background: #252528; }
+    #files #preview { background: #2f2e32; min-height: 157px; border-radius: 9px; }
+    #files #filename { font-size: 15px; font-weight: bold; margin: 2px 0 10px; }
+    #files #status { border-top: 1px solid #39383c; padding: 4px 17px; }
+    #files #status button { padding: 3px 6px; }
+    #files #primary, #prompt button { background: mix(#222225, @bfaccent, 0.16); color: @bfaccent; }
+    #files #primary:hover, #prompt button:hover { background: mix(#222225, @bfaccent, 0.29); }
+    #prompt { padding: 20px; }
+    #prompt button { padding: 7px 18px; }
+    #prompt progressbar progress { background: @bfaccent; border: none; min-height: 6px; }
+    #prompt progressbar trough { background: #494447; border: none; min-height: 6px; }
+    #files #palette { margin: 6px 10px 0; }
+    #files #sidebar #palette button { min-width: 22px; min-height: 22px; border-radius: 12px; padding: 0; }
+    #files #palette button:hover, #files #palette button:focus { box-shadow: 0 0 0 2px #efefef; }
+    #files scale { padding: 12px 13px; }
+    #files scale trough { background: #555158; border: 0; }
+    #files scale highlight, #files scale slider { background: @bfaccent; border: none; }
+    #files scale slider { min-width: 14px; min-height: 14px; margin: -5px; }
+    #actions { padding: 5px; background: #29292d; color: #eeeef1; border: 1px solid #444247; }
+    #actions menuitem { padding: 7px 14px; border-radius: 5px; color: #efedf0; }
+    #actions menuitem:hover { background: mix(#222225, @bfaccent, 0.23); }
+    #actions separator { background: #454349; margin: 4px; }
+    "#
+    defs.push(css)
+    provide { std.mem.Arena } {
+        let _ = Gtk.load(provider, std.ffi.CStr.from_str(defs) ?? c"", defs.len(), 0)
+    }
+
 }
 
 priv fn section(side: u64, title: str) needs { Gtk } {
     let label = text(title)
     Gtk.name(label, c"section")
     put(side, label)
-}
-
-priv fn sidebar(root: u64) needs { Gtk } {
-    let side = Gtk.box(1, 3)
-    Gtk.name(side, c"sidebar")
-    put(root, side)
-    let logo = text("Blood FM")
-    Gtk.name(logo, c"brand")
-    put(side, logo)
-    let _ = button(side, c"user-home-symbolic", "Домашняя", 1)
-    let _ = button(side, c"drive-harddisk-symbolic", "Файловая система", 2)
-    section(side, "ФАЙЛЫ")
-    let _ = button(side, c"document-open-symbolic", "Открыть", 6)
-    let _ = button(side, c"edit-copy-symbolic", "Копировать…", 7)
-    let _ = button(side, c"go-jump-symbolic", "Переместить…", 8)
-    let _ = button(side, c"document-edit-symbolic", "Переименовать…", 9)
-    section(side, "АРХИВЫ")
-    let _ = button(side, c"package-x-generic-symbolic", "Создать ZIP", 10)
-    let _ = button(side, c"package-x-generic-symbolic", "Создать TAR.GZ", 11)
-    let _ = button(side, c"view-list-symbolic", "Содержимое", 12)
-    let _ = button(side, c"go-down-symbolic", "Распаковать", 13)
-    grow(side, Gtk.box(1, 0))
-    Gtk.name(button(side, c"user-trash-symbolic", "В корзину…", 14), c"trash")
 }
 
 priv fn size(n: u64) -> str {
@@ -146,97 +163,473 @@ priv fn size(n: u64) -> str {
     "$n Б"
 }
 
-priv fn item(list: u64, dir: str, file: std.sys.DirEntry) needs { Gtk, std.sys.Fs } {
-    let row = Gtk.box(0, 14)
+priv fn glyph(icon: std.ffi.CStr, color: std.ffi.CStr, pixels: i32) -> u64 needs { Gtk } {
+    let image = Gtk.icon(icon, 1)
+    Gtk.pixels(image, pixels)
+    Gtk.name(image, color)
+    image
+}
+
+priv fn tile(row: u64, title: str, icon: std.ffi.CStr, color: std.ffi.CStr, index: i32) needs { Gtk } {
+    let b = Gtk.button()
+    Gtk.name(b, c"tile")
+    let col = Gtk.box(1, 6)
+    put(col, glyph(icon, color, 19))
+    let label = text(title)
+    Gtk.align(label, 0.5)
+    put(col, label)
+    Gtk.add(b, col)
+    Gtk.bind(b, c"clicked", 30 + index)
+    if (Gtk.special(index).to_str() ?? "") == "" { Gtk.sensitive(b, 0) }
+    grow(row, b)
+}
+
+priv fn palette(side: u64, alpha: u64) -> u64 needs { Gtk } {
+    section(side, "Цвет темы")
+    let swatches = Gtk.box(0, 7)
+    Gtk.name(swatches, c"palette")
+    let titles = [c"Персиковый", c"Мятный", c"Сиреневый", c"Голубой", c"Розовый", c"Лимонный"]
+    for i in 0..titles.len() {
+        let b = Gtk.button()
+        provide { std.mem.Arena } {
+            Gtk.name(b, std.ffi.CStr.from_str("tone$i") ?? c"")
+        }
+        Gtk.tip(b, titles[i])
+        Gtk.bind(b, c"clicked", 40 + i.to_i32())
+        put(swatches, b)
+    }
+    put(side, swatches)
+    let label = text("")
+    Gtk.name(label, c"section")
+    put(side, label)
+    Gtk.draw_value(alpha, 0)
+    Gtk.bind(alpha, c"value-changed", 46)
+    put(side, alpha)
+    label
+}
+
+priv fn apply_alpha(win: u64, slider: u64, label: u64) needs { Gtk } {
+    let value = Gtk.value(slider)
+    Gtk.opacity(win, 1.0 - value / 100.0)
+    provide { std.mem.Arena } {
+        Gtk.caption(label, std.ffi.CStr.from_str("Прозрачность   ${value.to_u64()} %") ?? c"")
+    }
+}
+
+priv fn save_style(config: str, tone: u64, slider: u64) needs { Gtk, std.sys.Fs, std.sys.Stdio } {
+    let data = "$tone ${Gtk.value(slider).to_u64()}"
+    if (try std.sys.Fs.make_dir_all(config)) is .Err(_) {
+        std.sys.Stdio.eprintln("Не удалось создать $config")
+        return
+    }
+    provide { std.mem.Arena } {
+        if Gtk.save(std.ffi.CStr.from_str("$config/appearance") ?? c"", std.ffi.CStr.from_str(data) ?? c"", data.len(), 0) == 0 {
+            std.sys.Stdio.eprintln("Не удалось сохранить оформление")
+        }
+    }
+}
+
+priv fn sidebar(root: u64, alpha: u64) -> u64 needs { Gtk } {
+    let side = Gtk.box(1, 2)
+    Gtk.name(side, c"sidebar")
+    put(root, side)
+    let brand = Gtk.box(0, 9)
+    Gtk.name(brand, c"brandbar")
+    put(brand, glyph(c"folder-symbolic", c"amber", 21))
+    let logo = text("Blood FM")
+    Gtk.name(logo, c"brand")
+    put(brand, logo)
+    put(side, brand)
+    let _ = button(side, c"user-home-symbolic", "Домашняя", 1)
+    section(side, "Быстрый доступ")
+    let top = Gtk.box(0, 0)
+    Gtk.equal(top, 1)
+    put(side, top)
+    tile(top, "Стол", c"user-desktop-symbolic", c"sky", 0)
+    tile(top, "Загрузки", c"folder-download-symbolic", c"mint", 2)
+    tile(top, "Документы", c"folder-documents-symbolic", c"sky", 1)
+    let bottom = Gtk.box(0, 0)
+    Gtk.equal(bottom, 1)
+    put(side, bottom)
+    tile(bottom, "Фото", c"folder-pictures-symbolic", c"lilac", 4)
+    tile(bottom, "Музыка", c"folder-music-symbolic", c"aqua", 3)
+    tile(bottom, "Видео", c"folder-videos-symbolic", c"rose", 7)
+    grow(side, Gtk.box(1, 0))
+    let label = palette(side, alpha)
+    let _ = button(side, c"drive-harddisk-symbolic", "Файловая система", 2)
+    label
+}
+
+priv fn tool(bar: u64, icon: std.ffi.CStr, title: std.ffi.CStr, id: i32) -> u64 needs { Gtk } {
+    let b = button(bar, icon, "", id)
+    Gtk.tip(b, title)
+    b
+}
+
+priv fn kind(file: std.sys.DirEntry) -> str {
+    if file.kind is .Dir { return "Папка" }
+    if file.kind is .Symlink { return "Ссылка" }
     let low = std.text.ascii_lower_str(file.name)
-    let folder = file.kind is .Dir
-    let icon = if folder { c"folder" }
-        else if file.kind is .Symlink { c"emblem-symbolic-link" }
-        else if low.ends_with(".zip") || low.ends_with(".tar.gz") || low.ends_with(".tar") || low.ends_with(".7z") { c"package-x-generic" }
-        else if low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".webp") { c"image-x-generic" }
-        else { c"text-x-generic" }
-    put(row, Gtk.icon(icon, 3))
+    if low.ends_with(".tgz") || low.ends_with(".tar.xz") || low.ends_with(".tar.bz2") || low.ends_with(".zip") || low.ends_with(".tar.gz") || low.ends_with(".tar") || low.ends_with(".7z") || low.ends_with(".rar") { return "Архив" }
+    if low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".jpeg") { return "Изображение" }
+    if low.ends_with(".mp3") || low.ends_with(".wav") || low.ends_with(".flac") { return "Аудио" }
+    if low.ends_with(".mp4") || low.ends_with(".mkv") { return "Видео" }
+    if low.ends_with(".pdf") { return "PDF" }
+    if low.ends_with(".xlsx") || low.ends_with(".csv") || low.ends_with(".ods") { return "Таблица" }
+    if low.ends_with(".txt") || low.ends_with(".md") { return "Текст" }
+    "Файл"
+}
+
+priv fn file_icon(typ: str, pixels: i32) -> u64 needs { Gtk } {
+    match typ {
+        "Папка" => glyph(c"folder-symbolic", c"gold", pixels),
+        "Изображение" => glyph(c"image-x-generic-symbolic", c"lilac", pixels),
+        "Архив" => glyph(c"package-x-generic-symbolic", c"amber", pixels),
+        "Таблица" => glyph(c"x-office-spreadsheet-symbolic", c"mint", pixels),
+        "Видео" => glyph(c"video-x-generic-symbolic", c"rose", pixels),
+        "Аудио" => glyph(c"audio-x-generic-symbolic", c"aqua", pixels),
+        "PDF" => glyph(c"x-office-document-symbolic", c"rose", pixels),
+        "Ссылка" => glyph(c"go-jump-symbolic", c"mint", pixels),
+        _ => glyph(c"text-x-generic-symbolic", c"sky", pixels),
+    }
+}
+
+priv fn metadata(dir: str, file: std.sys.DirEntry) -> (str, str) needs { Gtk, std.sys.Fs } {
+    if dir.is_empty() { return ("—", "—") }
+    let .Ok(meta) = try std.sys.Fs.lstat("$dir/${file.name}") else { return ("—", "—") }
+    let date = Gtk.date(meta.modified.ns / 1000000000).to_str() ?? "—"
+    (date, if file.kind is .File { size(meta.len) } else { "—" })
+}
+
+priv fn cell(row: u64, value: str, width: i32) needs { Gtk } {
+    let w = text(value)
+    Gtk.shorten(w, 3)
+    Gtk.name(w, c"muted")
+    Gtk.request(w, width, -1)
+    put(row, w)
+}
+
+priv fn item(list: u64, dir: str, file: std.sys.DirEntry) needs { Gtk, std.sys.Fs } {
+    let row = Gtk.box(0, 10)
+    let typ = kind(file)
+    put(row, file_icon(typ, 16))
     let label = text(file.name.replace("\n", "↵"))
     Gtk.shorten(label, 2)
     grow(row, label)
-    let hint = if folder { "Папка" } else if file.kind is .Symlink { "Ссылка" }
-        else if (try std.sys.Fs.stat("$dir/${file.name}")) is .Ok(meta) { size(meta.len) }
-        else { "—" }
-    let right = text(hint)
-    Gtk.name(right, c"muted")
-    put(row, right)
+    let (date, bytes) = metadata(dir, file)
+    cell(row, date, 126)
+    cell(row, bytes, 72)
+    cell(row, typ, 98)
     Gtk.add(list, row)
+}
+
+priv fn preview(path: str, typ: str) -> u64 needs { Gtk } {
+    if typ == "Изображение" {
+        provide { std.mem.Arena } {
+            let src = std.ffi.CStr.from_str(path) ?? c""
+            let w: i32 = 0
+            let h: i32 = 0
+            if Gtk.info(src, mut w, mut h) != 0 && w > 0 && h > 0 && w.to_u64() * h.to_u64() <= 24000000 {
+                let buf = Gtk.load_image(src, 212, 170, 1, 0)
+                if buf != 0 {
+                    let image = Gtk.image(buf)
+                    Gtk.release(buf)
+                    return image
+                }
+            }
+        }
+    }
+    file_icon(typ, 68)
+}
+
+priv fn property(panel: u64, title: str, value: str) needs { Gtk } {
+    let row = Gtk.box(0, 6)
+    cell(row, title, 70)
+    let label = text(value)
+    Gtk.shorten(label, 2)
+    Gtk.align(label, 1.0)
+    grow(row, label)
+    put(panel, row)
+}
+
+priv fn details(box: u64, dir: str, list: u64, files: Vec<std.sys.DirEntry>) -> u64 needs { Gtk, std.sys.Fs } {
+    let side = Gtk.box(1, 14)
+    Gtk.name(side, c"details")
+    put(box, side)
+    let selected = Gtk.selected(list)
+    if selected == 0 {
+        put(side, text("Нет выбранных файлов"))
+    } else {
+        let file = files[Gtk.index(selected).to_u64()]
+        let typ = kind(file)
+        let (date, bytes) = metadata(dir, file)
+        let card = Gtk.box(1, 0)
+        Gtk.name(card, c"preview")
+        grow(card, if dir.is_empty() || !(file.kind is .File) { file_icon(typ, 68) } else { preview("$dir/${file.name}", typ) })
+        put(side, card)
+        let label = text(file.name.replace("\n", "↵"))
+        Gtk.name(label, c"filename")
+        Gtk.shorten(label, 2)
+        put(side, label)
+        property(side, "Тип", typ)
+        if dir.is_empty() {
+            property(side, "Режим", "В архиве")
+        } else {
+            property(side, "Размер", bytes)
+            property(side, "Изменён", date)
+            property(side, "Папка", std.path.file_name(dir) ?? "/")
+        }
+        if !dir.is_empty() || file.kind is .Dir {
+            Gtk.name(button(side, c"document-open-symbolic", "Открыть", 6), c"primary")
+        }
+        if !dir.is_empty() && typ == "Архив" {
+            Gtk.name(button(side, c"go-down-symbolic", "Распаковать архив", 13), c"primary")
+        }
+    }
+    Gtk.show(side)
+    side
+}
+
+priv fn matches(name: str, query: str) -> bool needs { Gtk } {
+    if query.is_empty() { return true }
+    provide { std.mem.Arena } {
+        Gtk.matches(std.ffi.CStr.from_str(name) ?? c"", std.ffi.CStr.from_str(query) ?? c"") != 0
+    }
 }
 
 priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let root = Gtk.box(0, 0)
     grow(Gtk.body(win), root)
-    sidebar(root)
+    let config = (Gtk.config().to_str() ?? "$home/.config")
+    let prefs = "$config/bloodfm"
+    let settings = (std.sys.Fs.read_text("$prefs/appearance") ?? "2 0").split(" ")
+    let tone = std.num.parse_u64(settings[0]) ?? 2
+    if tone > 5 { tone = 2 }
+    let provider = Gtk.css()
+    theme(provider, tone)
+    Gtk.style(Gtk.screen(), provider, 600)
+    defer Gtk.release(provider)
+    let alpha = Gtk.scale(0, 0.0, 40.0, 1.0)
+    if settings.len() == 2 { Gtk.set_value(alpha, (std.num.parse_u64(settings[1]) ?? 0).to_f64()) }
+    let opacity_label = sidebar(root, alpha)
+    let changed = false
     let panel = Gtk.box(1, 0)
     grow(root, panel)
-    let bar = Gtk.box(0, 8)
-    Gtk.name(bar, c"toolbar")
+    let top = Gtk.box(0, 4)
+    Gtk.name(top, c"top")
+    put(panel, top)
+    let back = tool(top, c"go-previous-symbolic", c"Назад", 20)
+    let forward = tool(top, c"go-next-symbolic", c"Вперёд", 21)
+    let _ = tool(top, c"view-refresh-symbolic", c"Обновить", 15)
+    let folder = text("")
+    Gtk.shorten(folder, 2)
+    grow(top, folder)
+    let search = Gtk.search()
+    Gtk.placeholder(search, c"Поиск в папке")
+    Gtk.request(search, 248, -1)
+    Gtk.bind(search, c"changed", 17)
+    put(top, search)
+    let bar = Gtk.box(0, 4)
+    Gtk.name(bar, c"tools")
     put(panel, bar)
-    Gtk.tip(button(bar, c"go-up-symbolic", "", 3), c"На уровень вверх")
+    let _ = tool(bar, c"go-up-symbolic", c"На уровень вверх", 3)
     let path = Gtk.entry()
     Gtk.bind(path, c"activate", 4)
     Gtk.tip(path, c"Введите путь и нажмите Enter")
     grow(bar, path)
-    Gtk.tip(button(bar, c"view-refresh-symbolic", "", 15), c"Обновить")
-    Gtk.name(button(bar, c"folder-new-symbolic", "Новая папка", 5), c"primary")
-    let dir = start.clone()
-    let next = start.clone()
+    let tools = Gtk.box(0, 4)
+    put(bar, tools)
+    let _ = tool(tools, c"folder-new-symbolic", c"Новая папка", 5)
+    let _ = tool(tools, c"go-jump-symbolic", c"Переместить", 8)
+    let _ = tool(tools, c"edit-copy-symbolic", c"Копировать", 7)
+    let _ = tool(tools, c"document-edit-symbolic", c"Переименовать", 9)
+    let _ = tool(tools, c"user-trash-symbolic", c"В корзину", 14)
+    let extract_all = button(bar, c"go-down-symbolic", "Распаковать архив", 13)
+    Gtk.name(extract_all, c"primary")
+    let _ = tool(bar, c"sidebar-show-right-symbolic", c"Панель сведений", 19)
+    let body = Gtk.box(0, 0)
+    grow(panel, body)
+    let table = Gtk.box(1, 0)
+    grow(body, table)
+    let headers = Gtk.box(0, 10)
+    Gtk.name(headers, c"heading")
+    put(table, headers)
+    grow(headers, text("       Имя  ↑"))
+    cell(headers, "Изменён", 126)
+    cell(headers, "Размер", 72)
+    cell(headers, "Тип", 98)
+    let history = Vec.new<Location>()
+    let future = Vec.new<Location>()
+    let navigating = false
+    let inspect = true
+    let current = Location { path: start.clone() }
+    let next = current.clone()
+    let cached = ""
+    let index = Vec.new<str>()
     let hidden = false
     while true {
-        let entries = std.sys.Fs.list(next) catch {
-            std.sys.IoError { .. } => {
-                report(win, "Не удалось открыть папку $next")
-                next = dir.clone()
-                std.sys.Fs.list(dir) ?? Vec.new<std.sys.DirEntry>()
-            },
+        if !next.container.is_empty() && next.container != cached {
+            if read_index(win, next.container) is .Some(lines) {
+                cached = next.container.clone()
+                index = lines
+            } else {
+                next = current.clone()
+                if !next.container.is_empty() && cached != next.container {
+                    next = Location { path: std.path.parent(next.container) ?? home.clone() }
+                }
+            }
         }
-        dir = next.clone()
+        let entries = Vec.new<std.sys.DirEntry>()
+        if next.container.is_empty() {
+            if (try std.sys.Fs.list(next.path)) is .Ok(real) { entries = real }
+            else {
+                report(win, "Не удалось открыть папку ${next.path}")
+                next = current.clone()
+                if next.container.is_empty() { entries = std.sys.Fs.list(next.path) ?? Vec.new<std.sys.DirEntry>() }
+            }
+        }
+        let inside = !next.container.is_empty()
+        if inside {
+            let prefix = if next.path == next.container { "" } else { "${next.path[next.container.len() + 1..next.path.len()]}/" }
+            entries = members(index, prefix)
+        }
+        if current.path != next.path || current.container != next.container {
+            if !navigating {
+                history.push(current.clone())
+                future = Vec.new<Location>()
+            }
+            fill(search, "")
+            current = next.clone()
+        }
+        let dir = current.path.clone()
+        let disk = if inside { "" } else { dir.clone() }
+        navigating = false
+        Gtk.sensitive(back, if history.is_empty() { 0 } else { 1 })
+        Gtk.sensitive(forward, if future.is_empty() { 0 } else { 1 })
+        provide { std.mem.Arena } {
+            let title = std.path.file_name(dir) ?? "/"
+            Gtk.caption(folder, std.ffi.CStr.from_str("   $title") ?? c"/")
+        }
         fill(path, dir)
         Gtk.cursor(path, -1)
         entries.sort_by_key { f => if f.kind is .Dir { "0${f.name}" } else { "1${f.name}" } }
         let scroll = Gtk.scroll(0, 0)
-        grow(panel, scroll)
+        grow(table, scroll)
         let list = Gtk.list()
         Gtk.single(list, 0)
         Gtk.bind(list, c"row-activated", 6)
+        Gtk.bind(list, c"row-selected", 18)
         Gtk.add(scroll, list)
+        Gtk.list_actions(list)
+        let normal = context_menu(list, false, inside)
+        let packed = context_menu(list, true, inside)
         let files = Vec.new<std.sys.DirEntry>()
         for f in move entries {
             if !hidden && f.name.starts_with(".") { continue }
-            item(list, dir, f)
+            item(list, disk, f)
+            Gtk.row_menu(Gtk.row(list, files.len().to_i32()), if kind(f) == "Архив" { packed } else { normal })
             files.push(f)
         }
         let status = Gtk.box(0, 8)
         Gtk.name(status, c"status")
-        grow(status, text(if files.is_empty() { "Папка пуста" } else { "Объектов: ${files.len()}" }))
+        let count = text("")
+        grow(status, count)
         let _ = button(status, c"view-reveal-symbolic", if hidden { "Скрыть скрытые файлы" } else { "Показать скрытые файлы" }, 16)
         put(panel, status)
         Gtk.show(win)
-        if !files.is_empty() {
-            let first = Gtk.row(list, 0)
-            Gtk.choose(list, first)
-            Gtk.focus(first)
-        }
+        apply_alpha(win, alpha, opacity_label)
+        Gtk.visible(tools, if inside { 0 } else { 1 })
+        Gtk.visible(extract_all, if inside { 1 } else { 0 })
+        let inspector: u64 = 0
+        let id: i32 = 17
+        let initial = true
         while true {
-            let id = Gtk.loop_dialog(win)
-            if id < 0 { return }
-            if id == 15 { break }
+            if id == 17 {
+                let query = Gtk.get(search).to_str() ?? ""
+                let found: u64 = 0
+                let first: u64 = 0
+                for i in 0..files.len() {
+                    let row = Gtk.row(list, i.to_i32())
+                    let hit = matches(files[i].name, query)
+                    Gtk.visible(row, if hit { 1 } else { 0 })
+                    if hit {
+                        if first == 0 { first = row }
+                        found = found + 1
+                    }
+                }
+                Gtk.choose(list, first)
+                if initial && first != 0 { Gtk.focus(first) }
+                initial = false
+                provide { std.mem.Arena } {
+                    let msg = if query.is_empty() { "Объектов: $found" } else { "Найдено: $found из ${files.len()}" }
+                    Gtk.caption(count, std.ffi.CStr.from_str(msg) ?? c"")
+                }
+            }
+            if id == 17 || id == 18 || id == 19 {
+                if id == 19 { inspect = !inspect }
+                if inspector != 0 { Gtk.destroy(inspector) }
+                inspector = if inspect { details(body, disk, list, files) } else { 0 }
+            }
+            id = Gtk.loop_dialog(win)
+            if id < 0 {
+                if changed { save_style(prefs, tone, alpha) }
+                return
+            }
+            if id >= 40 && id <= 46 {
+                changed = true
+                if id == 46 { apply_alpha(win, alpha, opacity_label) }
+                else {
+                    tone = (id - 40).to_u64()
+                    theme(provider, tone)
+                }
+                continue
+            }
+            if id >= 17 && id <= 19 { continue }
+            if id == 20 || id == 21 {
+                if id == 20 {
+                    next = history.pop() ?? current.clone()
+                    future.push(current.clone())
+                } else {
+                    next = future.pop() ?? current.clone()
+                    history.push(current.clone())
+                }
+                navigating = true
+                break
+            }
+            if id >= 30 && id <= 37 {
+                next = Location { path: Gtk.special(id - 30).to_str() ?? home.clone() }
+                break
+            }
+            if id == 15 {
+                cached = ""
+                break
+            }
             if id == 16 {
                 hidden = !hidden
                 break
             }
             if id >= 1 && id <= 4 {
+                if inside && id == 3 {
+                    next = Location { path: std.path.parent(dir) ?? home.clone(), container: if dir == current.container { "" } else { current.container.clone() } }
+                    break
+                }
                 let target = match id {
                     1 => home.clone(), 2 => "/", 3 => "..", _ => Gtk.get(path).to_str() ?? "",
                 }
-                if run(win, dir, ["realpath", "-e", "--", target]) is .Some(p) { next = p }
+                let base = if inside { std.path.parent(current.container) ?? home.clone() } else { dir.clone() }
+                if run(win, base, ["realpath", "-e", "--", target]) is .Some(p) { next = Location { path: p } }
                 break
             }
+            if inside && id == 13 {
+                let base = std.path.parent(current.container) ?? home.clone()
+                let source = std.path.file_name(current.container) ?? ""
+                if child(source) && archive(win, base, source, "") {
+                    next = Location { path: "${current.container}.out" }
+                    break
+                }
+                continue
+            }
+            if inside && id != 6 { continue }
             if id == 5 {
                 if prompt(win, "Новая папка", "Имя папки", "", c"Создать", true) is .Some(n) {
                     if child(n) { let _ = run(win, dir, ["mkdir", "--", n]) }
@@ -254,10 +647,23 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
             let name = file.name.clone()
             match id {
                 6 => {
-                    let full = "$dir/$name"
+                    if inside {
+                        if file.kind is .Dir {
+                            next = Location { path: "$dir/$name", container: current.container.clone() }
+                            break
+                        }
+                        let _ = prompt(win, name, "Чтобы открыть файл, распакуйте архив.", "", c"Закрыть", false)
+                        continue
+                    }
+                    let full = std.path.join(dir, name)
+                    if kind(file) == "Архив" && file.kind is .File {
+                        cached = ""
+                        next = Location { path: full.clone(), container: full.clone() }
+                        break
+                    }
                     let folder = if (try std.sys.Fs.stat(full)) is .Ok(meta) { meta.kind is .Dir } else { false }
                     if folder {
-                        if run(win, dir, ["realpath", "-e", "--", name]) is .Some(p) { next = p }
+                        if run(win, dir, ["realpath", "-e", "--", name]) is .Some(p) { next = Location { path: p } }
                     } else { let _ = run(win, dir, ["xdg-open", "./$name"]) }
                 },
                 7 | 8 | 9 => {
@@ -267,15 +673,11 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
                     if id == 9 && !child(dest) { report(win, "Введите имя без /") }
                     else { transfer(win, dir, if id == 7 { "cp" } else { "mv" }, name, dest) }
                 },
-                10 => archive(win, dir, name, ".zip"),
-                11 => archive(win, dir, name, ".tar.gz"),
-                12 => {
-                    if run(win, dir, ["bsdtar", "-tf", "./$name"]) is .Some(contents) {
-                        let _ = prompt(win, name, contents, "", c"Закрыть", false)
-                    }
-                    continue
+                10 => { let _ = archive(win, dir, name, ".zip") },
+                11 => { let _ = archive(win, dir, name, ".tar.gz") },
+                13 => {
+                    if archive(win, dir, name, "") { next = Location { path: std.path.join(dir, "$name.out") } }
                 },
-                13 => archive(win, dir, name, ""),
                 14 => {
                     if prompt(win, "Корзина", "Переместить «$name» в корзину?", "confirm", c"В корзину", false) is .Some(_) {
                         let _ = run(win, dir, ["gio", "trash", "--", "./$name"])
@@ -285,6 +687,9 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
             }
             break
         }
+        if inspector != 0 { Gtk.destroy(inspector) }
+        Gtk.destroy(normal)
+        Gtk.destroy(packed)
         Gtk.destroy(scroll)
         Gtk.destroy(status)
     }
@@ -298,12 +703,11 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } 
             return
         }
         let .Some(dir) = run(0, ".", ["pwd", "-P"]) else { return }
-        theme()
         let win = Gtk.dialog()
         defer Gtk.destroy(win)
         Gtk.name(win, c"files")
         Gtk.title(win, c"Blood FM")
-        Gtk.resize(win, 1000, 680)
+        Gtk.resize(win, 1120, 680)
         browse(win, dir, std.os.env("HOME") ?? dir.clone())
     }
 }

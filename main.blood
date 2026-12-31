@@ -109,9 +109,9 @@ priv fn terminal() needs { std.sys.Fs, Gtk, std.sys.Process, std.sys.Stdio } fai
                         let _ = run(0, dir, ["gio", "trash", "--", "./$name"])
                     }
                 },
-                "zip" => archive(0, dir, name, ".zip"),
-                "tar" => archive(0, dir, name, ".tar.gz"),
-                "x" => archive(0, dir, name, ""),
+                "zip" => { let _ = archive(0, dir, name, ".zip") },
+                "tar" => { let _ = archive(0, dir, name, ".tar.gz") },
+                "x" => { let _ = archive(0, dir, name, "") },
                 "lszip" => {
                     if run(0, dir, ["bsdtar", "-tf", "./$name"]) is .Some(list) {
                         std.sys.Stdio.write_out("$list\n")?

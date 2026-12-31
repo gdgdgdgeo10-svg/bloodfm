@@ -29,18 +29,38 @@ jobs:
           timeout 20 xvfb-run -a bash -ec '
             app=$PWD/bloodfm
             cd "$(mktemp -d)"
+            touch first
             truncate -s 512M sample
             "$app" &
             pid=$!
-            # From the first file, move backwards to Create ZIP.
+            # Create ZIP for the selected file.
             xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus
-            xdotool keydown Shift key --repeat 9 Tab keyup Shift key space
+            xdotool key Down sleep 0.2 key shift+F10 sleep 0.2 key Home Down Return
             xdotool search --sync --onlyvisible --name "^Архивация$" windowfocus sleep 0.2
             xdotool key Escape
             while xdotool search --onlyvisible --name "^Архивация$" >/dev/null; do sleep 0.1; done
             test -z "$(compgen -G ".bloodfm.*")"
             test ! -e sample.zip
+            test ! -e first.zip
             test "$(stat -c %s sample)" = 536870912
+            xdotool search --onlyvisible --name "^Blood FM$" windowfocus
+            xdotool key Escape
+            wait "$pid"
+            mkdir -p source/inner
+            echo content >source/inner/example
+            bsdtar -caf folder.zip source
+            mkdir browse
+            mv folder.zip browse/
+            cd browse
+            "$app" &
+            pid=$!
+            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus
+            xdotool key Return sleep 0.6
+            test ! -e folder.zip.out
+            xdotool search --onlyvisible --name "^Blood FM$" windowfocus
+            xdotool key Return sleep 0.3 key shift+F10 sleep 0.2 key Home Down Return
+            while ! test -f folder.zip.out/source/inner/example; do sleep 0.1; done
+            cmp ../source/inner/example folder.zip.out/source/inner/example
             xdotool search --onlyvisible --name "^Blood FM$" windowfocus
             xdotool key Escape
             wait "$pid"

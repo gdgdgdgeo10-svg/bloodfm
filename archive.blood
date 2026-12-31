@@ -98,18 +98,19 @@ priv fn execute(p: Progress, dir: str, name: str, extract: bool, log: str, cmd: 
     watch(p, cmd, total, log, false)
 }
 
-priv fn archive(win: u64, dir: str, name: str, ext: str) needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn archive(win: u64, dir: str, name: str, ext: str) -> bool needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let published = false
     let extract = ext.is_empty()
     let target = if extract { "./$name.out" } else { "./$name$ext" }
     if (try std.sys.Fs.lstat("$dir/$target")) is .Ok(_) {
         report(win, "Путь уже занят: $target")
-        return
+        return false
     }
-    let .Some(temp) = run(win, dir, ["mktemp", "-d", "./.bloodfm.XXXXXXXX"]) else { return }
+    let .Some(temp) = run(win, dir, ["mktemp", "-d", "./.bloodfm.XXXXXXXX"]) else { return false }
     let staged = "$temp/result$ext"
     if extract && run(win, dir, ["mkdir", "-m", "700", "--", staged.clone()]) is .None {
         let _ = run(win, dir, ["rmdir", "--", temp])
-        return
+        return false
     }
     let cmd = if extract {
         command(dir, ["bsdtar", "-xkf", "./$name", "-C", staged.clone(), "--no-same-owner", "--no-same-permissions"])
@@ -121,11 +122,11 @@ priv fn archive(win: u64, dir: str, name: str, ext: str) needs { Gtk, std.sys.Fs
     let error = if extract { "Распаковка не завершена" } else { "Архивация не завершена" }
     if win == 0 {
         if (try std.sys.Process.run_status(cmd)) is .Ok(out) {
-            if out.status is .Code(0) { let _ = run(win, dir, publish) }
+            if out.status is .Code(0) { published = run(win, dir, publish) is .Some(_) }
             else { report(win, "$error\n${out.stderr}") }
         } else { report(win, error) }
         let _ = run(win, dir, remove)
-        return
+        return published
     }
     let p = progress(win, name, extract)
     let log = "$dir/$temp/status"
@@ -134,11 +135,54 @@ priv fn archive(win: u64, dir: str, name: str, ext: str) needs { Gtk, std.sys.Fs
     Gtk.sensitive(p.cancel, 0)
     if outcome is .Done {
         Gtk.fraction(p.bar, 1.0)
-        let _ = run(win, dir, publish)
+        published = run(win, dir, publish) is .Some(_)
     }
     caption(p, "Удаление временных файлов…")
     let cleaned = watch(p, command(dir, remove), 0, "", false)
     Gtk.destroy(p.dialog)
     if cleaned is .Failed { report(win, "Не удалось удалить временную папку $dir/$temp") }
     if outcome is .Failed { report(win, "$error\n$detail") }
+    published
+}
+
+priv struct Location { path: str, container: str = "" }
+
+priv fn read_index(win: u64, path: str) -> Option<Vec<str>> needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let .Some(temp) = run(win, "/", ["mktemp", "-d", "/tmp/bloodfm.XXXXXXXX"]) else { return .None }
+    let log = "$temp/index"
+    let p = progress(win, std.path.file_name(path) ?? path.clone(), true)
+    Gtk.title(p.dialog, c"Просмотр архива")
+    caption(p, "Чтение списка файлов…")
+    let result = watch(p, command("/", ["bsdtar", "-tf", path.clone()]), 0, log, true)
+    Gtk.destroy(p.dialog)
+    let data: Option<str> = try std.sys.Fs.read_text(log)
+    let _ = run(win, "/", ["rm", "-f", "--", log])
+    let _ = run(win, "/", ["rmdir", "--", temp])
+    if result is .Cancelled { return .None }
+    if result is .Done && data is .Some(contents) { return .Some(contents.lines()) }
+    report(win, "Не удалось прочитать архив $path")
+    .None
+}
+
+// These entries are display names only. Never pass a member path to a file operation.
+priv fn members(lines: Vec<str>, prefix: str) -> Vec<std.sys.DirEntry> {
+    let entries = Vec.new<std.sys.DirEntry>()
+    let seen = Map.new<str, u64>()
+    for raw in lines {
+        if raw.starts_with("/") || raw.contains("/../") || raw.starts_with("../") { continue }
+        let line = if raw.starts_with("./") { raw[2..raw.len()].clone() } else { raw.clone() }
+        if !line.starts_with(prefix) { continue }
+        let rest = line[prefix.len()..line.len()]
+        let stop = rest.find("/") ?? rest.len()
+        let name = rest[0..stop].clone()
+        if !child(name) { continue }
+        let folder = stop < rest.len()
+        if seen.lookup(name) is .Some(i) {
+            if folder { entries[i].kind = .Dir }
+        } else {
+            seen.insert(name.clone(), entries.len())
+            entries.push(std.sys.DirEntry { name, kind: if folder { .Dir } else { .File } })
+        }
+    }
+    entries
 }
