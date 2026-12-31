@@ -1,4 +1,4 @@
-namespace bloodfm
+namespace foliofm
 
 priv fn action_item(menu: u64, title: std.ffi.CStr, id: i32) needs { Gtk } {
     let item = Gtk.menu_item(title)

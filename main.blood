@@ -1,4 +1,4 @@
-namespace bloodfm
+namespace foliofm
 
 priv fn read_line() -> str needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let buf = std.bytes.Bytes.new()
@@ -65,7 +65,7 @@ priv fn terminal() needs { std.sys.Fs, Gtk, std.sys.Process, std.sys.Stdio } fai
     let .Some(start) = run(0, ".", ["pwd", "-P"]) else { return }
     let dir = start
     let refresh = true
-    std.sys.Stdio.write_out("\n  BLOOD FM   /   Файлы и архивы\n")?
+    std.sys.Stdio.write_out("\n  FOLIO FM   /   Файлы и архивы\n")?
     while true {
         if refresh {
             std.sys.Stdio.write_out("\n  $dir\n\n")?

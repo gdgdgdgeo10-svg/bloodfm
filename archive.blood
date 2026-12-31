@@ -1,4 +1,4 @@
-namespace bloodfm
+namespace foliofm
 
 priv struct Progress { dialog: u64, bar: u64, label: u64, cancel: u64 }
 priv enum Outcome { Done, Cancelled, Failed }
@@ -106,7 +106,7 @@ priv fn archive(win: u64, dir: str, name: str, ext: str) -> bool needs { Gtk, st
         report(win, "Путь уже занят: $target")
         return false
     }
-    let .Some(temp) = run(win, dir, ["mktemp", "-d", "./.bloodfm.XXXXXXXX"]) else { return false }
+    let .Some(temp) = run(win, dir, ["mktemp", "-d", "./.foliofm.XXXXXXXX"]) else { return false }
     let staged = "$temp/result$ext"
     if extract && run(win, dir, ["mkdir", "-m", "700", "--", staged.clone()]) is .None {
         let _ = run(win, dir, ["rmdir", "--", temp])
@@ -148,7 +148,7 @@ priv fn archive(win: u64, dir: str, name: str, ext: str) -> bool needs { Gtk, st
 priv struct Location { path: str, container: str = "" }
 
 priv fn read_index(win: u64, path: str) -> Option<Vec<str>> needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    let .Some(temp) = run(win, "/", ["mktemp", "-d", "/tmp/bloodfm.XXXXXXXX"]) else { return .None }
+    let .Some(temp) = run(win, "/", ["mktemp", "-d", "/tmp/foliofm.XXXXXXXX"]) else { return .None }
     let log = "$temp/index"
     let p = progress(win, std.path.file_name(path) ?? path.clone(), true)
     Gtk.title(p.dialog, c"Просмотр архива")

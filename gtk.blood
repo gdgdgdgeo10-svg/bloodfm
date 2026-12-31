@@ -1,4 +1,4 @@
-namespace bloodfm
+namespace foliofm
 
 extern service Gtk {
     fn init(a: u64, b: u64) -> i32 = "gtk_init_check"

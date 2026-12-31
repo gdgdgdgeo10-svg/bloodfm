@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-app=$(realpath "$(dirname "$0")/bloodfm")
+app=$(realpath "$(dirname "$0")/foliofm")
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 cd "$dir"
@@ -39,5 +39,5 @@ printf 'broken' > broken.zip
 printf 'x broken.zip\nq\n' | "$app" --cli > log 2> err
 grep -q 'Распаковка не завершена' err
 test ! -e broken.zip.out
-test -z "$(find . -maxdepth 1 -name '.bloodfm.*' -print -quit)"
+test -z "$(find . -maxdepth 1 -name '.foliofm.*' -print -quit)"
 echo OK

@@ -11,39 +11,40 @@ jobs:
       BLOOD_CPU: generic
       LANG: C.UTF-8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install build tools
         run: |
           apt-get update
           apt-get install -y --no-install-recommends clang libc6-dev libgtk-3-dev xvfb xauth xdotool fonts-dejavu-core curl ca-certificates libarchive-tools
+          dpkg-query -W libgtk-3-0t64 libarchive-tools
           mkdir /tmp/blood-sdk
           curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz -o /tmp/blood.tar.gz
           echo '6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b  /tmp/blood.tar.gz' | sha256sum -c
           tar -xzf /tmp/blood.tar.gz -C /tmp/blood-sdk
       - name: Build and test
         run: |
-          /tmp/blood-sdk/blood build bloodfm.main -o bloodfm
+          /tmp/blood-sdk/blood build foliofm.main -o foliofm
           bash test.sh
           timeout 45 xvfb-run -a bash -exc '
-            app=$PWD/bloodfm
+            app=$PWD/foliofm
             cd "$(mktemp -d)"
             touch first
             truncate -s 512M sample
             "$app" &
             pid=$!
             # Create ZIP for the selected file.
-            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool search --sync --onlyvisible --name "^Folio FM$" windowfocus sleep 0.3
             xdotool key Down sleep 0.3 key Menu sleep 0.4 key --delay 100 Home Down Return
             xdotool search --sync --onlyvisible --name "^Архивация$" windowfocus sleep 0.2
             xdotool key Escape
             while xdotool search --onlyvisible --name "^Архивация$" >/dev/null; do sleep 0.1; done
-            test -z "$(compgen -G ".bloodfm.*")"
+            test -z "$(compgen -G ".foliofm.*")"
             test ! -e sample.zip
             test ! -e first.zip
             test "$(stat -c %s sample)" = 536870912
-            xdotool search --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool search --onlyvisible --name "^Folio FM$" windowfocus sleep 0.3
             xdotool key Escape
             wait "$pid"
             mkdir -p source/inner
@@ -54,20 +55,20 @@ jobs:
             cd browse
             "$app" &
             pid=$!
-            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool search --sync --onlyvisible --name "^Folio FM$" windowfocus sleep 0.3
             xdotool key Return sleep 1
             test ! -e folder.zip.out
-            xdotool search --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool search --onlyvisible --name "^Folio FM$" windowfocus sleep 0.3
             xdotool key Return sleep 0.4 key Menu sleep 0.4 key --delay 100 Home Down Return
             timeout 8 bash -c "until test -f folder.zip.out/source/inner/example; do sleep 0.1; done"
             cmp ../source/inner/example folder.zip.out/source/inner/example
-            xdotool search --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool search --onlyvisible --name "^Folio FM$" windowfocus sleep 0.3
             xdotool key Escape
             wait "$pid"
           '
-          tar -czf bloodfm-linux-x86_64.tar.gz bloodfm README.md
-      - uses: actions/upload-artifact@v4
+          tar -czf foliofm-linux-x86_64.tar.gz foliofm README.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bloodfm-linux-x86_64
-          path: bloodfm-linux-x86_64.tar.gz
+          name: foliofm-linux-x86_64
+          path: foliofm-linux-x86_64.tar.gz
           if-no-files-found: error

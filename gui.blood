@@ -1,4 +1,4 @@
-namespace bloodfm
+namespace foliofm
 
 priv fn text(s: str) -> u64 needs { Gtk } {
     provide { std.mem.Arena } {
@@ -38,7 +38,7 @@ priv fn prompt(win: u64, title: str, message: str, initial: str, accept: std.ffi
     defer Gtk.destroy(dlg)
     Gtk.parent(dlg, win)
     provide { std.mem.Arena } {
-        Gtk.title(dlg, std.ffi.CStr.from_str(title) ?? c"Blood FM")
+        Gtk.title(dlg, std.ffi.CStr.from_str(title) ?? c"Folio FM")
     }
     let body = Gtk.body(dlg)
     Gtk.name(body, c"prompt")
@@ -236,7 +236,7 @@ priv fn sidebar(root: u64, alpha: u64) -> u64 needs { Gtk } {
     let brand = Gtk.box(0, 9)
     Gtk.name(brand, c"brandbar")
     put(brand, glyph(c"folder-symbolic", c"amber", 21))
-    let logo = text("Blood FM")
+    let logo = text("Folio FM")
     Gtk.name(logo, c"brand")
     put(brand, logo)
     put(side, brand)
@@ -401,8 +401,8 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
     let root = Gtk.box(0, 0)
     grow(Gtk.body(win), root)
     let config = (Gtk.config().to_str() ?? "$home/.config")
-    let prefs = "$config/bloodfm"
-    let settings = (std.sys.Fs.read_text("$prefs/appearance") ?? "2 0").split(" ")
+    let prefs = "$config/foliofm"
+    let settings = (std.sys.Fs.read_text("$prefs/appearance") ?? (std.sys.Fs.read_text("$config/bloodfm/appearance") ?? "2 0")).split(" ")
     let tone = std.num.parse_u64(settings[0]) ?? 2
     if tone > 5 { tone = 2 }
     let provider = Gtk.css()
@@ -706,7 +706,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } 
         let win = Gtk.dialog()
         defer Gtk.destroy(win)
         Gtk.name(win, c"files")
-        Gtk.title(win, c"Blood FM")
+        Gtk.title(win, c"Folio FM")
         Gtk.resize(win, 1120, 680)
         browse(win, dir, std.os.env("HOME") ?? dir.clone())
     }
