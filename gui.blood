@@ -79,13 +79,32 @@ priv fn report(win: u64, msg: str) needs { Gtk, std.sys.Stdio } {
     else { let _ = prompt(win, "Не удалось выполнить операцию", msg, "", c"Закрыть", false) }
 }
 
-priv fn theme(provider: u64, tone: u64) needs { Gtk } {
+priv fn theme(provider: u64, tone: u64, system: bool) needs { Gtk } {
+    if system {
+        let spacing = r#"
+        #files #sidebar { padding: 10px; }
+        #files #brandbar { margin: 4px 8px 16px; }
+        #files #section { margin: 16px 8px 6px; }
+        #files #top, #files #tools { padding: 6px 10px; }
+        #files #heading { padding: 8px 16px; }
+        #files list { padding: 3px 8px; }
+        #files row { padding: 6px 8px; }
+        #files #details { min-width: 212px; padding: 14px; }
+        #files #preview { min-height: 150px; }
+        #files #status { padding: 5px 10px; }
+        #prompt { padding: 18px; }
+        "#
+        provide { std.mem.Arena } {
+            let _ = Gtk.load(provider, std.ffi.CStr.from_str(spacing) ?? c"", spacing.len(), 0)
+        }
+        return
+    }
     let colors = ["#ffb68c", "#94dfb6", "#c5a5fb", "#91c7fa", "#f7a9c5", "#f1d885"]
     let defs = "@define-color bfaccent ${colors[tone]};\n"
     for i in 0..colors.len() {
         defs.push("#files #palette #tone$i { background: ${colors[i]}; }\n")
     }
-    defs.push("#files #sidebar #palette #tone$tone { box-shadow: inset 0 0 0 3px #272429, 0 0 0 1px @bfaccent; }\n")
+    defs.push("#files #palette #tone$tone { box-shadow: inset 0 0 0 3px #272429, 0 0 0 1px @bfaccent; }\n")
     let css = r#"
     #files, #prompt, #files viewport, #prompt viewport { background: #232325; color: #ededf0; }
     #files label, #prompt label { font-size: 13px; }
@@ -131,8 +150,9 @@ priv fn theme(provider: u64, tone: u64) needs { Gtk } {
     #prompt button { padding: 7px 18px; }
     #prompt progressbar progress { background: @bfaccent; border: none; min-height: 6px; }
     #prompt progressbar trough { background: #494447; border: none; min-height: 6px; }
-    #files #palette { margin: 6px 10px 0; }
-    #files #sidebar #palette button { min-width: 22px; min-height: 22px; border-radius: 12px; padding: 0; }
+    #files #palette { margin: 4px 0; }
+    #files checkbutton { color: #ededf0; }
+    #files #palette button { min-width: 22px; min-height: 22px; border-radius: 12px; padding: 0; }
     #files #palette button:hover, #files #palette button:focus { box-shadow: 0 0 0 2px #efefef; }
     #files scale { padding: 12px 13px; }
     #files scale trough { background: #555158; border: 0; }
@@ -184,8 +204,8 @@ priv fn tile(row: u64, title: str, icon: std.ffi.CStr, color: std.ffi.CStr, inde
     grow(row, b)
 }
 
-priv fn palette(side: u64, alpha: u64) -> u64 needs { Gtk } {
-    section(side, "Цвет темы")
+priv fn palette(side: u64) needs { Gtk } {
+    put(side, text("Цвет темы"))
     let swatches = Gtk.box(0, 7)
     Gtk.name(swatches, c"palette")
     let titles = [c"Персиковый", c"Мятный", c"Сиреневый", c"Голубой", c"Розовый", c"Лимонный"]
@@ -199,13 +219,6 @@ priv fn palette(side: u64, alpha: u64) -> u64 needs { Gtk } {
         put(swatches, b)
     }
     put(side, swatches)
-    let label = text("")
-    Gtk.name(label, c"section")
-    put(side, label)
-    Gtk.draw_value(alpha, 0)
-    Gtk.bind(alpha, c"value-changed", 46)
-    put(side, alpha)
-    label
 }
 
 priv fn apply_alpha(win: u64, slider: u64, label: u64) needs { Gtk } {
@@ -216,8 +229,9 @@ priv fn apply_alpha(win: u64, slider: u64, label: u64) needs { Gtk } {
     }
 }
 
-priv fn save_style(config: str, tone: u64, slider: u64) needs { Gtk, std.sys.Fs, std.sys.Stdio } {
-    let data = "$tone ${Gtk.value(slider).to_u64()}"
+priv fn save_style(config: str, tone: u64, slider: u64, system: bool) needs { Gtk, std.sys.Fs, std.sys.Stdio } {
+    let mode = if system { "gtk" } else { "folio" }
+    let data = "$tone ${Gtk.value(slider).to_u64()} $mode"
     if (try std.sys.Fs.make_dir_all(config)) is .Err(_) {
         std.sys.Stdio.eprintln("Не удалось создать $config")
         return
@@ -229,7 +243,7 @@ priv fn save_style(config: str, tone: u64, slider: u64) needs { Gtk, std.sys.Fs,
     }
 }
 
-priv fn sidebar(root: u64, alpha: u64) -> u64 needs { Gtk } {
+priv fn sidebar(root: u64, win: u64) needs { Gtk } {
     let side = Gtk.box(1, 2)
     Gtk.name(side, c"sidebar")
     put(root, side)
@@ -259,9 +273,10 @@ priv fn sidebar(root: u64, alpha: u64) -> u64 needs { Gtk } {
     let _ = button(side, c"computer-symbolic", "Компьютер", 52)
     let _ = button(side, c"network-workgroup-symbolic", "Сеть", 53)
     grow(side, Gtk.box(1, 0))
-    let label = palette(side, alpha)
     let _ = button(side, c"drive-harddisk-symbolic", "Файловая система", 2)
-    label
+    let prefs = button(side, c"preferences-system-symbolic", "Настройки", 48)
+    Gtk.tip(prefs, c"Настройки (Ctrl+,)")
+    Gtk.preferences_key(win, prefs)
 }
 
 priv fn tool(bar: u64, icon: std.ffi.CStr, title: std.ffi.CStr, id: i32) -> u64 needs { Gtk } {
@@ -427,12 +442,35 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
     let tone = std.num.parse_u64(settings[0]) ?? 2
     if tone > 5 { tone = 2 }
     let provider = Gtk.css()
-    theme(provider, tone)
+    let system = settings.len() >= 3 && settings[2] == "gtk"
+    theme(provider, tone, system)
     Gtk.style(Gtk.screen(), provider, 600)
     defer Gtk.release(provider)
+    sidebar(root, win)
+    let options = Gtk.box(1, 18)
+    Gtk.border(options, 28)
+    Gtk.request(options, 480, -1)
+    let heading = text("Оформление")
+    Gtk.name(heading, c"brand")
+    put(options, heading)
+    let native = Gtk.check(c"Использовать системную тему GTK")
+    Gtk.toggle(native, if system { 1 } else { 0 })
+    Gtk.bind(native, c"toggled", 47)
+    put(options, native)
+    let colors = Gtk.box(1, 6)
+    palette(colors)
+    put(options, colors)
+    let opacity_label = text("")
+    put(options, opacity_label)
     let alpha = Gtk.scale(0, 0.0, 40.0, 1.0)
-    if settings.len() == 2 { Gtk.set_value(alpha, (std.num.parse_u64(settings[1]) ?? 0).to_f64()) }
-    let opacity_label = sidebar(root, alpha)
+    Gtk.draw_value(alpha, 0)
+    if settings.len() >= 2 { Gtk.set_value(alpha, (std.num.parse_u64(settings[1]) ?? 0).to_f64()) }
+    Gtk.bind(alpha, c"value-changed", 46)
+    put(options, alpha)
+    apply_alpha(win, alpha, opacity_label)
+    let hint = text("Для прозрачности нужен оконный композитор.")
+    Gtk.name(hint, c"muted")
+    put(options, hint)
     let changed = false
     let panel = Gtk.box(1, 0)
     grow(root, panel)
@@ -441,7 +479,7 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
     put(panel, top)
     let back = tool(top, c"go-previous-symbolic", c"Назад", 20)
     let forward = tool(top, c"go-next-symbolic", c"Вперёд", 21)
-    let _ = tool(top, c"view-refresh-symbolic", c"Обновить", 15)
+    let refresh = tool(top, c"view-refresh-symbolic", c"Обновить", 15)
     let folder = text("")
     Gtk.shorten(folder, 2)
     grow(top, folder)
@@ -469,6 +507,9 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
     let extract_all = button(bar, c"go-down-symbolic", "Распаковать архив", 13)
     Gtk.name(extract_all, c"primary")
     let _ = tool(bar, c"sidebar-show-right-symbolic", c"Панель сведений", 19)
+    let page = Gtk.box(0, 0)
+    put(page, options)
+    grow(panel, page)
     let body = Gtk.box(0, 0)
     grow(panel, body)
     let table = Gtk.box(1, 0)
@@ -503,7 +544,8 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
             }
         }
         let entries = Vec.new<std.sys.DirEntry>()
-        let remote = !next.path.starts_with("/") && next.container.is_empty()
+        let preferences = next.path == "settings:///"
+        let remote = !preferences && !next.path.starts_with("/") && next.container.is_empty()
         let rows: u64 = 0
         if remote {
             provide { std.mem.Arena } {
@@ -517,7 +559,7 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
                 let name = Gtk.field(rows, i, 0).to_str() ?? "?"
                 entries.push(std.sys.DirEntry { name, kind: if Gtk.folder(rows, i) != 0 { .Dir } else { .File } })
             }
-        } else if next.container.is_empty() {
+        } else if !preferences && next.container.is_empty() {
             if (try std.sys.Fs.list(next.path)) is .Ok(real) { entries = real }
             else {
                 report(win, "Не удалось открыть папку ${next.path}")
@@ -548,6 +590,7 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
         Gtk.sensitive(forward, if future.is_empty() { 0 } else { 1 })
         provide { std.mem.Arena } {
             let title = match dir {
+                "settings:///" => "Настройки",
                 "trash:///" => "Корзина", "computer:///" => "Компьютер",
                 "recent:///" => "Недавние", "network:///" => "Сеть",
                 _ => std.path.file_name(dir) ?? "/",
@@ -581,12 +624,20 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
         let _ = button(status, c"view-reveal-symbolic", if hidden { "Скрыть скрытые файлы" } else { "Показать скрытые файлы" }, 16)
         put(panel, status)
         Gtk.show(win)
-        apply_alpha(win, alpha, opacity_label)
+        let show_files = if preferences { 0 } else { 1 }
+        Gtk.visible(page, if preferences { 1 } else { 0 })
+        Gtk.visible(colors, if system { 0 } else { 1 })
+        Gtk.visible(refresh, show_files)
+        Gtk.visible(search, show_files)
+        Gtk.visible(bar, show_files)
+        Gtk.visible(body, show_files)
+        Gtk.visible(status, show_files)
+        if preferences { Gtk.focus(native) }
         Gtk.visible(empty, if trash && !files.is_empty() { 1 } else { 0 })
         Gtk.visible(tools, if inside || remote { 0 } else { 1 })
         Gtk.visible(extract_all, if inside { 1 } else { 0 })
         let inspector: u64 = 0
-        let id: i32 = 17
+        let id: i32 = if preferences { 0 } else { 17 }
         let initial = true
         while true {
             if id == 17 {
@@ -621,18 +672,28 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
                 inspector = if inspect { details(body, disk, list, files, rows, trash) } else { 0 }
             }
             id = Gtk.loop_dialog(win)
-            if id < 0 {
-                if changed { save_style(prefs, tone, alpha) }
-                return
-            }
-            if id >= 40 && id <= 46 {
+            if preferences && id >= 40 && id <= 47 {
+                if id == 47 {
+                    system = Gtk.active(native) != 0
+                    Gtk.visible(colors, if system { 0 } else { 1 })
+                } else if id == 46 { apply_alpha(win, alpha, opacity_label) }
+                else { tone = (id - 40).to_u64() }
+                if id != 46 { theme(provider, tone, system) }
                 changed = true
-                if id == 46 { apply_alpha(win, alpha, opacity_label) }
-                else {
-                    tone = (id - 40).to_u64()
-                    theme(provider, tone)
-                }
                 continue
+            }
+            if changed {
+                save_style(prefs, tone, alpha, system)
+                changed = false
+            }
+            if id < 0 { return }
+            if id == 48 {
+                if preferences {
+                    Gtk.focus(native)
+                    continue
+                }
+                next = Location { path: "settings:///" }
+                break
             }
             if id >= 17 && id <= 19 { continue }
             if id == 20 || id == 21 {
@@ -657,6 +718,7 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
                 next = Location { path: uri }
                 break
             }
+            if preferences && id != 1 && id != 2 { continue }
             if id == 15 {
                 cached = ""
                 break
@@ -682,7 +744,7 @@ priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sy
                     next = Location { path: resolve(target, 0) }
                     break
                 }
-                let base = if remote { home.clone() } else if inside { std.path.parent(current.container) ?? home.clone() } else { dir.clone() }
+                let base = if remote || preferences { home.clone() } else if inside { std.path.parent(current.container) ?? home.clone() } else { dir.clone() }
                 if run(win, base, ["realpath", "-e", "--", target]) is .Some(p) { next = Location { path: p } }
                 break
             }

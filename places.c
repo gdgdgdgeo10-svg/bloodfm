@@ -132,3 +132,10 @@ const char *bf_device(GtkWindow *win, GPtrArray *rows, unsigned long i) {
     g_object_set_data(G_OBJECT(info), "mount", NULL);
     return bf_field(rows, i, 1);
 }
+
+void bf_preferences_key(GtkWindow *window, GtkWidget *button) {
+    GtkAccelGroup *keys = gtk_accel_group_new();
+    gtk_window_add_accel_group(window, keys);
+    gtk_widget_add_accelerator(button, "clicked", keys, GDK_KEY_comma, GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
+    g_object_unref(keys);
+}

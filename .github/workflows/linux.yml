@@ -30,6 +30,19 @@ jobs:
           timeout 45 xvfb-run -a bash -exc '
             app=$PWD/foliofm
             cd "$(mktemp -d)"
+            export XDG_CONFIG_HOME="$PWD/config"
+            mkdir -p "$XDG_CONFIG_HOME/foliofm"
+            printf "1 9" >"$XDG_CONFIG_HOME/foliofm/appearance"
+            for mode in gtk folio; do
+              "$app" &
+              pid=$!
+              xdotool search --sync --onlyvisible --name "^Folio FM$" windowfocus sleep .5
+              xdotool key ctrl+comma sleep .6 key space sleep .7 key Escape
+              wait "$pid"
+              grep -qx "1 9 $mode" "$XDG_CONFIG_HOME/foliofm/appearance"
+            done
+            mkdir files
+            cd files
             touch first
             truncate -s 512M sample
             "$app" &
