@@ -2,7 +2,15 @@
 set -eu
 app=$(realpath "$(dirname "$0")/foliofm")
 root=$(mktemp -d)
-trap 'rm -rf -- "$root"' EXIT
+cleanup() {
+    # GVfs may finish writing metadata just after the test bus exits.
+    for delay in 0.1 0.3 0.6; do
+        if rm -rf -- "$root" 2>/dev/null; then return; fi
+        sleep "$delay"
+    done
+    rm -rf -- "$root"
+}
+trap cleanup EXIT
 export HOME=$root XDG_DATA_HOME=$root/data XDG_CONFIG_HOME=$root/config XDG_CACHE_HOME=$root/cache XDG_RUNTIME_DIR=$root/run
 mkdir -m700 "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 cd "$root"
