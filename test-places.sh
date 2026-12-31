@@ -25,7 +25,8 @@ dbus-run-session -- bash -ec '
     xdotool key Menu sleep .4 key --delay 100 Home Down Return
     for i in {1..50}; do test -f "Мои файлы/пример.txt" && break; sleep .1; done
     grep -qx original "Мои файлы/пример.txt"
-    xdotool search --onlyvisible --name "^Folio FM$" windowfocus sleep .4 key Escape
+    xdotool search --onlyvisible --name "^Folio FM$" windowfocus sleep .4
+    xdotool key Escape
     wait "$pid"
     echo "Trash restore OK"
 ' bash "$app"
