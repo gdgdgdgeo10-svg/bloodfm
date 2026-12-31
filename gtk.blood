@@ -1,6 +1,13 @@
 namespace foliofm
 
 extern service Gtk {
+    fn location(arg: std.ffi.CStr, parent: i32) -> std.ffi.CStr = "bf_location"
+    fn places(win: u64, uri: std.ffi.CStr) -> u64 = "bf_places"
+    fn places_free(rows: u64) = "bf_places_free"
+    fn count(rows: u64) -> u64 = "bf_count"
+    fn folder(rows: u64, index: u64) -> i32 = "bf_folder"
+    fn field(rows: u64, index: u64, field: i32) -> std.ffi.CStr = "bf_field"
+    fn device(win: u64, rows: u64, index: u64) -> std.ffi.CStr = "bf_device"
     fn init(a: u64, b: u64) -> i32 = "gtk_init_check"
     fn dialog() -> u64 = "gtk_dialog_new"
     fn body(a: u64) -> u64 = "gtk_dialog_get_content_area"

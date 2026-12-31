@@ -254,6 +254,10 @@ priv fn sidebar(root: u64, alpha: u64) -> u64 needs { Gtk } {
     tile(bottom, "Фото", c"folder-pictures-symbolic", c"lilac", 4)
     tile(bottom, "Музыка", c"folder-music-symbolic", c"aqua", 3)
     tile(bottom, "Видео", c"folder-videos-symbolic", c"rose", 7)
+    let _ = button(side, c"user-trash-symbolic", "Корзина", 50)
+    let _ = button(side, c"document-open-recent-symbolic", "Недавние", 51)
+    let _ = button(side, c"computer-symbolic", "Компьютер", 52)
+    let _ = button(side, c"network-workgroup-symbolic", "Сеть", 53)
     grow(side, Gtk.box(1, 0))
     let label = palette(side, alpha)
     let _ = button(side, c"drive-harddisk-symbolic", "Файловая система", 2)
@@ -347,12 +351,16 @@ priv fn property(panel: u64, title: str, value: str) needs { Gtk } {
     cell(row, title, 70)
     let label = text(value)
     Gtk.shorten(label, 2)
+    Gtk.width(label, 22)
+    provide { std.mem.Arena } {
+        Gtk.tip(label, std.ffi.CStr.from_str(value) ?? c"")
+    }
     Gtk.align(label, 1.0)
     grow(row, label)
     put(panel, row)
 }
 
-priv fn details(box: u64, dir: str, list: u64, files: Vec<std.sys.DirEntry>) -> u64 needs { Gtk, std.sys.Fs } {
+priv fn details(box: u64, dir: str, list: u64, files: Vec<std.sys.DirEntry>, rows: u64, trash: bool) -> u64 needs { Gtk, std.sys.Fs } {
     let side = Gtk.box(1, 14)
     Gtk.name(side, c"details")
     put(box, side)
@@ -372,14 +380,21 @@ priv fn details(box: u64, dir: str, list: u64, files: Vec<std.sys.DirEntry>) -> 
         Gtk.shorten(label, 2)
         put(side, label)
         property(side, "Тип", typ)
-        if dir.is_empty() {
+        if rows != 0 {
+            let from = Gtk.field(rows, Gtk.index(selected).to_u64(), 2).to_str() ?? ""
+            if !from.is_empty() { property(side, "Было", from) }
+            if trash {
+                Gtk.name(button(side, c"edit-undo-symbolic", "Восстановить", 54), c"primary")
+                let _ = button(side, c"edit-delete-symbolic", "Удалить навсегда…", 55)
+            }
+        } else if dir.is_empty() {
             property(side, "Режим", "В архиве")
         } else {
             property(side, "Размер", bytes)
             property(side, "Изменён", date)
             property(side, "Папка", std.path.file_name(dir) ?? "/")
         }
-        if !dir.is_empty() || file.kind is .Dir {
+        if !dir.is_empty() || file.kind is .Dir || (rows != 0 && !trash) {
             Gtk.name(button(side, c"document-open-symbolic", "Открыть", 6), c"primary")
         }
         if !dir.is_empty() && typ == "Архив" {
@@ -397,7 +412,13 @@ priv fn matches(name: str, query: str) -> bool needs { Gtk } {
     }
 }
 
-priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn resolve(arg: str, parent: i32) -> str needs { Gtk } {
+    provide { std.mem.Arena } {
+        Gtk.location(std.ffi.CStr.from_str(arg) ?? c"", parent).to_str() ?? ""
+    }
+}
+
+priv fn browse(win: u64, start: str, home: str, reveal: str) needs { Gtk, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let root = Gtk.box(0, 0)
     grow(Gtk.body(win), root)
     let config = (Gtk.config().to_str() ?? "$home/.config")
@@ -444,6 +465,7 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
     let _ = tool(tools, c"edit-copy-symbolic", c"Копировать", 7)
     let _ = tool(tools, c"document-edit-symbolic", c"Переименовать", 9)
     let _ = tool(tools, c"user-trash-symbolic", c"В корзину", 14)
+    let empty = button(bar, c"user-trash-symbolic", "Очистить корзину…", 56)
     let extract_all = button(bar, c"go-down-symbolic", "Распаковать архив", 13)
     Gtk.name(extract_all, c"primary")
     let _ = tool(bar, c"sidebar-show-right-symbolic", c"Панель сведений", 19)
@@ -464,6 +486,7 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
     let inspect = true
     let current = Location { path: start.clone() }
     let next = current.clone()
+    let focus_path = reveal.clone()
     let cached = ""
     let index = Vec.new<str>()
     let hidden = false
@@ -480,14 +503,30 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
             }
         }
         let entries = Vec.new<std.sys.DirEntry>()
-        if next.container.is_empty() {
+        let remote = !next.path.starts_with("/") && next.container.is_empty()
+        let rows: u64 = 0
+        if remote {
+            provide { std.mem.Arena } {
+                rows = Gtk.places(win, std.ffi.CStr.from_str(next.path) ?? c"")
+            }
+            if rows == 0 {
+                next = if next.path == current.path { Location { path: home.clone() } } else { current.clone() }
+                continue
+            }
+            for i in 0..Gtk.count(rows) {
+                let name = Gtk.field(rows, i, 0).to_str() ?? "?"
+                entries.push(std.sys.DirEntry { name, kind: if Gtk.folder(rows, i) != 0 { .Dir } else { .File } })
+            }
+        } else if next.container.is_empty() {
             if (try std.sys.Fs.list(next.path)) is .Ok(real) { entries = real }
             else {
                 report(win, "Не удалось открыть папку ${next.path}")
                 next = current.clone()
-                if next.container.is_empty() { entries = std.sys.Fs.list(next.path) ?? Vec.new<std.sys.DirEntry>() }
+                if next.path.starts_with("/") && next.container.is_empty() { entries = std.sys.Fs.list(next.path) ?? Vec.new<std.sys.DirEntry>() }
+                if !next.path.starts_with("/") { continue }
             }
         }
+        defer Gtk.places_free(rows)
         let inside = !next.container.is_empty()
         if inside {
             let prefix = if next.path == next.container { "" } else { "${next.path[next.container.len() + 1..next.path.len()]}/" }
@@ -502,17 +541,22 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
             current = next.clone()
         }
         let dir = current.path.clone()
-        let disk = if inside { "" } else { dir.clone() }
+        let trash = dir == "trash:///"
+        let disk = if inside || remote { "" } else { dir.clone() }
         navigating = false
         Gtk.sensitive(back, if history.is_empty() { 0 } else { 1 })
         Gtk.sensitive(forward, if future.is_empty() { 0 } else { 1 })
         provide { std.mem.Arena } {
-            let title = std.path.file_name(dir) ?? "/"
+            let title = match dir {
+                "trash:///" => "Корзина", "computer:///" => "Компьютер",
+                "recent:///" => "Недавние", "network:///" => "Сеть",
+                _ => std.path.file_name(dir) ?? "/",
+            }
             Gtk.caption(folder, std.ffi.CStr.from_str("   $title") ?? c"/")
         }
         fill(path, dir)
         Gtk.cursor(path, -1)
-        entries.sort_by_key { f => if f.kind is .Dir { "0${f.name}" } else { "1${f.name}" } }
+        if !remote { entries.sort_by_key { f => if f.kind is .Dir { "0${f.name}" } else { "1${f.name}" } } }
         let scroll = Gtk.scroll(0, 0)
         grow(table, scroll)
         let list = Gtk.list()
@@ -521,11 +565,11 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
         Gtk.bind(list, c"row-selected", 18)
         Gtk.add(scroll, list)
         Gtk.list_actions(list)
-        let normal = context_menu(list, false, inside)
-        let packed = context_menu(list, true, inside)
+        let normal = context_menu(list, false, inside, remote, trash)
+        let packed = context_menu(list, true, inside, remote, trash)
         let files = Vec.new<std.sys.DirEntry>()
         for f in move entries {
-            if !hidden && f.name.starts_with(".") { continue }
+            if !remote && !hidden && f.name.starts_with(".") && std.path.join(dir, f.name) != focus_path { continue }
             item(list, disk, f)
             Gtk.row_menu(Gtk.row(list, files.len().to_i32()), if kind(f) == "Архив" { packed } else { normal })
             files.push(f)
@@ -538,7 +582,8 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
         put(panel, status)
         Gtk.show(win)
         apply_alpha(win, alpha, opacity_label)
-        Gtk.visible(tools, if inside { 0 } else { 1 })
+        Gtk.visible(empty, if trash && !files.is_empty() { 1 } else { 0 })
+        Gtk.visible(tools, if inside || remote { 0 } else { 1 })
         Gtk.visible(extract_all, if inside { 1 } else { 0 })
         let inspector: u64 = 0
         let id: i32 = 17
@@ -554,9 +599,14 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
                     Gtk.visible(row, if hit { 1 } else { 0 })
                     if hit {
                         if first == 0 { first = row }
+                        if !focus_path.is_empty() {
+                            let candidate = if remote { Gtk.field(rows, i, 1).to_str() ?? "" } else { std.path.join(dir, files[i].name) }
+                            if candidate == focus_path { first = row }
+                        }
                         found = found + 1
                     }
                 }
+                focus_path = ""
                 Gtk.choose(list, first)
                 if initial && first != 0 { Gtk.focus(first) }
                 initial = false
@@ -568,7 +618,7 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
             if id == 17 || id == 18 || id == 19 {
                 if id == 19 { inspect = !inspect }
                 if inspector != 0 { Gtk.destroy(inspector) }
-                inspector = if inspect { details(body, disk, list, files) } else { 0 }
+                inspector = if inspect { details(body, disk, list, files, rows, trash) } else { 0 }
             }
             id = Gtk.loop_dialog(win)
             if id < 0 {
@@ -600,6 +650,13 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
                 next = Location { path: Gtk.special(id - 30).to_str() ?? home.clone() }
                 break
             }
+            if id >= 50 && id <= 53 {
+                let uri = match id {
+                    50 => "trash:///", 51 => "recent:///", 52 => "computer:///", _ => "network:///",
+                }
+                next = Location { path: uri }
+                break
+            }
             if id == 15 {
                 cached = ""
                 break
@@ -616,9 +673,53 @@ priv fn browse(win: u64, start: str, home: str) needs { Gtk, std.sys.Fs, std.sys
                 let target = match id {
                     1 => home.clone(), 2 => "/", 3 => "..", _ => Gtk.get(path).to_str() ?? "",
                 }
-                let base = if inside { std.path.parent(current.container) ?? home.clone() } else { dir.clone() }
+                if id == 3 && remote {
+                    let up = resolve(dir, 1)
+                    next = Location { path: if up == dir { home.clone() } else { up } }
+                    break
+                }
+                if id == 4 && !target.starts_with("/") && target.contains("://") {
+                    next = Location { path: resolve(target, 0) }
+                    break
+                }
+                let base = if remote { home.clone() } else if inside { std.path.parent(current.container) ?? home.clone() } else { dir.clone() }
                 if run(win, base, ["realpath", "-e", "--", target]) is .Some(p) { next = Location { path: p } }
                 break
+            }
+            if remote {
+                if trash && id == 56 {
+                    if prompt(win, "Очистка корзины", "Удалить всё содержимое корзины без возможности восстановления?", "confirm", c"Очистить", false) is .Some(_) {
+                        let _ = run(win, "/", ["gio", "trash", "--empty"])
+                        break
+                    }
+                    continue
+                }
+                let chosen = Gtk.selected(list)
+                if chosen == 0 { continue }
+                let pos = Gtk.index(chosen).to_u64()
+                let uri = if id == 6 { Gtk.device(win, rows, pos).to_str() ?? "" } else { Gtk.field(rows, pos, 1).to_str() ?? "" }
+                if uri.is_empty() { continue }
+                if trash && uri.starts_with("trash:///") && (id == 54 || id == 55) {
+                    if id == 54 {
+                        let _ = run(win, "/", ["gio", "trash", "--restore", "--", uri])
+                    } else {
+                        let label = files[pos].name.clone()
+                        if prompt(win, "Удаление", "Удалить «$label» навсегда?", "confirm", c"Удалить", false) is .None { continue }
+                        let _ = run(win, "/", ["gio", "remove", "--", uri])
+                    }
+                    break
+                }
+                if id != 6 { continue }
+                if files[pos].kind is .Dir {
+                    next = Location { path: uri }
+                    break
+                }
+                if dir.starts_with("trash:") {
+                    report(win, "Сначала восстановите файл из корзины.")
+                } else {
+                    let _ = run(win, "/", ["gio", "open", "--", uri])
+                }
+                continue
             }
             if inside && id == 13 {
                 let base = std.path.parent(current.container) ?? home.clone()
@@ -708,6 +809,8 @@ pub fn main() needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Env } 
         Gtk.name(win, c"files")
         Gtk.title(win, c"Folio FM")
         Gtk.resize(win, 1120, 680)
-        browse(win, dir, std.os.env("HOME") ?? dir.clone())
+        let select = args.len() == 2 && args[0] == "--select"
+        let start = if select { resolve(args[1], 1) } else if args.len() > 0 { resolve(args[0], 0) } else { dir.clone() }
+        browse(win, start, std.os.env("HOME") ?? dir.clone(), if select { resolve(args[1], 0) } else { "" })
     }
 }

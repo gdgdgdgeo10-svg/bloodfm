@@ -6,13 +6,17 @@ priv fn action_item(menu: u64, title: std.ffi.CStr, id: i32) needs { Gtk } {
     Gtk.add(menu, item)
 }
 
-priv fn context_menu(list: u64, packed: bool, inside: bool) -> u64 needs { Gtk } {
+priv fn context_menu(list: u64, packed: bool, inside: bool, remote: bool, trash: bool) -> u64 needs { Gtk } {
     let menu = Gtk.menu()
     Gtk.name(menu, c"actions")
     Gtk.attach_menu(menu, list, 0)
     action_item(menu, c"Открыть", 6)
-    if packed || inside { action_item(menu, c"Распаковать архив", 13) }
-    if !inside {
+    if trash {
+        action_item(menu, c"Восстановить", 54)
+        action_item(menu, c"Удалить навсегда…", 55)
+    }
+    if !remote && (packed || inside) { action_item(menu, c"Распаковать архив", 13) }
+    if !inside && !remote {
         Gtk.add(menu, Gtk.separator())
         action_item(menu, c"Создать ZIP", 10)
         action_item(menu, c"Создать TAR.GZ", 11)
