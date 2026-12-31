@@ -26,7 +26,7 @@ jobs:
         run: |
           /tmp/blood-sdk/blood build bloodfm.main -o bloodfm
           bash test.sh
-          timeout 20 xvfb-run -a bash -ec '
+          timeout 45 xvfb-run -a bash -exc '
             app=$PWD/bloodfm
             cd "$(mktemp -d)"
             touch first
@@ -34,8 +34,8 @@ jobs:
             "$app" &
             pid=$!
             # Create ZIP for the selected file.
-            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus
-            xdotool key Down sleep 0.2 key shift+F10 sleep 0.2 key Home Down Return
+            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool key Down sleep 0.3 key Menu sleep 0.4 key --delay 100 Home Down Return
             xdotool search --sync --onlyvisible --name "^Архивация$" windowfocus sleep 0.2
             xdotool key Escape
             while xdotool search --onlyvisible --name "^Архивация$" >/dev/null; do sleep 0.1; done
@@ -43,7 +43,7 @@ jobs:
             test ! -e sample.zip
             test ! -e first.zip
             test "$(stat -c %s sample)" = 536870912
-            xdotool search --onlyvisible --name "^Blood FM$" windowfocus
+            xdotool search --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
             xdotool key Escape
             wait "$pid"
             mkdir -p source/inner
@@ -54,14 +54,14 @@ jobs:
             cd browse
             "$app" &
             pid=$!
-            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus
-            xdotool key Return sleep 0.6
+            xdotool search --sync --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool key Return sleep 1
             test ! -e folder.zip.out
-            xdotool search --onlyvisible --name "^Blood FM$" windowfocus
-            xdotool key Return sleep 0.3 key shift+F10 sleep 0.2 key Home Down Return
-            while ! test -f folder.zip.out/source/inner/example; do sleep 0.1; done
+            xdotool search --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
+            xdotool key Return sleep 0.4 key Menu sleep 0.4 key --delay 100 Home Down Return
+            timeout 8 bash -c "until test -f folder.zip.out/source/inner/example; do sleep 0.1; done"
             cmp ../source/inner/example folder.zip.out/source/inner/example
-            xdotool search --onlyvisible --name "^Blood FM$" windowfocus
+            xdotool search --onlyvisible --name "^Blood FM$" windowfocus sleep 0.3
             xdotool key Escape
             wait "$pid"
           '
